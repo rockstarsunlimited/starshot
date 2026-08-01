@@ -12,6 +12,7 @@ const scripts: Record<string, string> = {
   "config:check": "scripts/manage-worker.ts",
   deploy: "scripts/manage-worker.ts",
   install: "scripts/install-macos-finder-service.sh",
+  "finder-auth": "scripts/prepare-finder-auth.ts",
   "finder-upload": "scripts/macos-finder-upload.sh",
   agent: "scripts/agent-screenshot.ts",
   "agent-file": "scripts/agent-screenshot.ts",
@@ -41,6 +42,7 @@ Usage:
   starshot config:check
   starshot deploy
   starshot install
+  starshot finder-auth
   starshot agent [--format path|url|env|json] [--upload]
   starshot agent-file <image> [--format path|url|env|json]
   starshot upload-file <image> [--scope humans|agents]

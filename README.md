@@ -81,6 +81,14 @@ On macOS, you can add a Finder Quick Action for selected image files:
 scripts/install-macos-finder-service.sh
 ```
 
+Existing installations upgrading from Starshot 0.2.2 or earlier should authorize the Finder action once from Terminal:
+
+```sh
+starshot finder-auth
+```
+
+This copies the existing upload token into a dedicated login-Keychain item that Finder can read without an invisible biometric prompt. New `starshot setup` runs create this item automatically.
+
 That service does not watch folders or change screenshot settings; it uploads the file you right-clicked and copies the URL to the clipboard.
 
 By default, the Finder action resolves secrets through Varlock/Keychain each time. To avoid repeated prompts during a local session, you can opt into a per-session plaintext cache when installing the Finder action:
