@@ -9,6 +9,8 @@ const args = process.argv.slice(3);
 
 const scripts: Record<string, string> = {
   setup: "scripts/setup-starshot.ts",
+  "config:check": "scripts/manage-worker.ts",
+  deploy: "scripts/manage-worker.ts",
   install: "scripts/install-macos-finder-service.sh",
   "finder-upload": "scripts/macos-finder-upload.sh",
   agent: "scripts/agent-screenshot.ts",
@@ -36,6 +38,8 @@ function help(): void {
 
 Usage:
   starshot setup
+  starshot config:check
+  starshot deploy
   starshot install
   starshot agent [--format path|url|env|json] [--upload]
   starshot agent-file <image> [--format path|url|env|json]
@@ -84,6 +88,8 @@ const commandArgs =
 
 const userProfilePath = process.env["STARSHOT_PROFILE"] ??
   join(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
+const userWranglerPath = process.env["STARSHOT_WRANGLER_CONFIG"] ??
+  join(process.env["HOME"] ?? "", "Library/Application Support/Starshot/wrangler.toml");
 const legacyProfilePath = resolve(root, ".varlock/profiles/starshot.env");
 
 if (varlockCommands.some((varlockCommand) => varlockCommand === command) && process.env["STARSHOT_VARLOCK_WRAPPED"] !== "1") {
@@ -114,6 +120,8 @@ const result = spawnSync(resolve(root, script), commandArgs, {
       process.env["STARSHOT_EXECUTABLE"] ??
       resolve(process.argv[1] ?? resolve(root, "bin/starshot.ts")),
     STARSHOT_LIST_COMMAND: command,
+    STARSHOT_MANAGE_COMMAND: command,
+    STARSHOT_WRANGLER_CONFIG: userWranglerPath,
     STARSHOT_SYNC_COMMAND: command,
   },
   stdio: "inherit",

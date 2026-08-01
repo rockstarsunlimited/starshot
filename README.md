@@ -41,9 +41,9 @@ Run setup:
 bun run setup
 ```
 
-Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, generates one upload token, stores the local uploader token through Varlock/macOS Keychain, writes local settings to `~/Library/Application Support/Starshot/starshot.env`, and writes Worker deployment settings to `wrangler.local.toml`.
+Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, generates one upload token, stores the local uploader token through Varlock/macOS Keychain, writes local settings to `~/Library/Application Support/Starshot/starshot.env`, and writes Worker deployment settings to `~/Library/Application Support/Starshot/wrangler.toml`.
 
-`PUBLIC_BASE_URL` controls the URLs Starshot prints. If you choose `workers-dev`, paste the production Worker URL, for example `https://starshot.example.workers.dev`. If you choose `custom-domain`, setup writes a `[[routes]]` Custom Domain entry to `wrangler.local.toml`; `bun run deploy` will attach that domain. The local Wrangler config is git-ignored so personal domains and bucket names do not get committed to this public repo. You can also add a domain in the Cloudflare dashboard under Workers & Pages > your Worker > Domains.
+`PUBLIC_BASE_URL` controls the URLs Starshot prints. If you choose `workers-dev`, paste the production Worker URL, for example `https://starshot.example.workers.dev`. If you choose `custom-domain`, setup writes a `[[routes]]` Custom Domain entry to the persistent Worker config; `starshot deploy` will attach that domain. Configuration stays outside both the source checkout and Homebrew Cellar. You can also add a domain in the Cloudflare dashboard under Workers & Pages > your Worker > Domains.
 
 If you choose `Worker secret setup: skip`, deploy or create the Worker first, then upload the same token later with:
 
@@ -60,10 +60,11 @@ R2 keys are split by prefix: `humans/...` for normal screenshot uploads and `age
 Useful setup flags: `--bucket-mode create|existing|skip`, `--secret-mode now|skip`, `--endpoint-mode custom-domain|workers-dev`, `--custom-domain`, `--custom-domain <hostname>`, `--no-custom-domain`, `--agent-max-width 1280`, `--agent-quality 60`, `--install-finder-service`, `--skip-finder-service`.
 
 ```sh
-bun run config:check
-bun run dev
-bun run deploy
+starshot config:check
+starshot deploy
 ```
+
+When developing from source, `bun run dev` still starts the local Worker.
 
 ## Upload
 
