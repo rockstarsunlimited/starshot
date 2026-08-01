@@ -185,11 +185,31 @@ function storeTokenInKeychain(token: string): void {
       profilePath,
       "--force",
     ],
-    { input: `${token}\n` },
+    { input: `${token}\n${token}\n` },
   );
 
   if (result.status !== 0) {
     console.error("Failed to store AUTH_TOKEN in macOS Keychain through Varlock.");
+    process.exit(result.status ?? 1);
+  }
+}
+
+function storeFinderTokenInKeychain(token: string): void {
+  if (process.platform !== "darwin") return;
+  const result = run(
+    "/usr/bin/security",
+    [
+      "add-generic-password",
+      "-U",
+      "-s", "co.rockstarsunlimited.starshot",
+      "-a", "finder-upload-token",
+      "-T", "/usr/bin/security",
+      "-w",
+    ],
+    { input: `${token}\n` },
+  );
+  if (result.status !== 0) {
+    console.error("Failed to store the Finder upload credential in macOS Keychain.");
     process.exit(result.status ?? 1);
   }
 }
@@ -340,6 +360,7 @@ async function main(): Promise<void> {
     agentQuality,
   });
   storeTokenInKeychain(token);
+  storeFinderTokenInKeychain(token);
   console.log("Stored AUTH_TOKEN locally in macOS Keychain.");
 
   if (bucketMode === "create") {

@@ -34,6 +34,13 @@ resolve_profile_value() {
   fi
 }
 
+resolve_finder_token() {
+  /usr/bin/security find-generic-password \
+    -s "co.rockstarsunlimited.starshot" \
+    -a "finder-upload-token" \
+    -w 2>/dev/null
+}
+
 notify() {
   message="$1"
   if ! osascript -e "display notification \"$message\" with title \"Starshot\"" >/dev/null 2>&1; then
@@ -89,7 +96,7 @@ if [ -z "${STARSHOT_UPLOAD_URL:-}" ]; then
 fi
 
 if [ -z "${AUTH_TOKEN:-}" ] && [ -z "${STARSHOT_AUTH_TOKEN:-}" ]; then
-  AUTH_TOKEN="$(resolve_profile_value AUTH_TOKEN || true)"
+  AUTH_TOKEN="$(resolve_finder_token || resolve_profile_value AUTH_TOKEN || true)"
   export AUTH_TOKEN
 fi
 
