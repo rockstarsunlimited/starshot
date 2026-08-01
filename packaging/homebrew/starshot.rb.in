@@ -7,6 +7,7 @@ class Starshot < Formula
   homepage "https://github.com/rockstarsunlimited/starshot"
   url "@URL@"
   version "@VERSION@"
+  revision 1
   sha256 "@SHA256@"
   license "MIT"
 
@@ -15,7 +16,12 @@ class Starshot < Formula
 
   def install
     libexec.install Dir["*"]
-    bin.install_symlink libexec/"bin/starshot.ts" => "starshot"
+    libexec.install ".env.schema"
+    (bin/"starshot").write <<~SH
+      #!/bin/sh
+      export STARSHOT_EXECUTABLE="$0"
+      exec "#{libexec}/bin/starshot.ts" "$@"
+    SH
     bin.install_symlink libexec/"bin/starshot-native" => "starshot-native"
   end
 
