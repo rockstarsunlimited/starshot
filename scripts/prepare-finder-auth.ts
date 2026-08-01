@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
-import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, join, resolve } from "node:path";
-import { tmpdir } from "node:os";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 if (process.platform !== "darwin") {
@@ -34,28 +33,18 @@ if (resolved.status !== 0 || !token) {
   process.exit(resolved.status ?? 1);
 }
 
-const credentialDir = mkdtempSync(join(tmpdir(), "starshot-keychain-"));
-const credentialPath = join(credentialDir, "credential-input");
-writeFileSync(credentialPath, `${token}\n${token}\n`, { mode: 0o600 });
-const credentialFd = openSync(credentialPath, "r");
-let stored;
-try {
-  stored = spawnSync(
-    "/usr/bin/security",
-    [
-      "add-generic-password",
-      "-U",
-      "-s", "co.rockstarsunlimited.starshot",
-      "-a", "finder-upload-token",
-      "-T", "/usr/bin/security",
-      "-w",
-    ],
-    { encoding: "utf8", stdio: [credentialFd, "ignore", "pipe"] },
-  );
-} finally {
-  closeSync(credentialFd);
-  rmSync(credentialDir, { recursive: true, force: true });
-}
+const stored = spawnSync(
+  "/usr/bin/security",
+  [
+    "add-generic-password",
+    "-U",
+    "-s", "co.rockstarsunlimited.starshot",
+    "-a", "finder-upload-token",
+    "-T", "/usr/bin/security",
+    "-X", Buffer.from(token, "utf8").toString("hex"),
+  ],
+  { encoding: "utf8", stdio: ["ignore", "ignore", "pipe"] },
+);
 if (stored.status !== 0) {
   if (stored.stderr.trim()) console.error(stored.stderr.trim());
   console.error("Could not store the Finder upload credential in macOS Keychain.");
