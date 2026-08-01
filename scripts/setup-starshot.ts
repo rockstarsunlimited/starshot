@@ -1,7 +1,17 @@
 #!/usr/bin/env bun
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { spawnSync } from "node:child_process";
@@ -185,7 +195,7 @@ function storeTokenInKeychain(token: string): void {
       profilePath,
       "--force",
     ],
-    { input: `${token}\n${token}\n` },
+    { input: `${token}\n` },
   );
 
   if (result.status !== 0) {
@@ -196,19 +206,34 @@ function storeTokenInKeychain(token: string): void {
 
 function storeFinderTokenInKeychain(token: string): void {
   if (process.platform !== "darwin") return;
-  const result = run(
-    "/usr/bin/security",
-    [
-      "add-generic-password",
-      "-U",
-      "-s", "co.rockstarsunlimited.starshot",
-      "-a", "finder-upload-token",
-      "-T", "/usr/bin/security",
-      "-w",
-    ],
-    { input: `${token}\n` },
-  );
+  if (dryRun) {
+    console.log("[dry-run] store Finder upload credential in macOS Keychain");
+    return;
+  }
+  const credentialDir = mkdtempSync(join(tmpdir(), "starshot-keychain-"));
+  const credentialPath = join(credentialDir, "credential-input");
+  writeFileSync(credentialPath, `${token}\n${token}\n`, { mode: 0o600 });
+  const credentialFd = openSync(credentialPath, "r");
+  let result;
+  try {
+    result = spawnSync(
+      "/usr/bin/security",
+      [
+        "add-generic-password",
+        "-U",
+        "-s", "co.rockstarsunlimited.starshot",
+        "-a", "finder-upload-token",
+        "-T", "/usr/bin/security",
+        "-w",
+      ],
+      { encoding: "utf8", stdio: [credentialFd, "ignore", "pipe"] },
+    );
+  } finally {
+    closeSync(credentialFd);
+    rmSync(credentialDir, { recursive: true, force: true });
+  }
   if (result.status !== 0) {
+    if (result.stderr.trim()) console.error(result.stderr.trim());
     console.error("Failed to store the Finder upload credential in macOS Keychain.");
     process.exit(result.status ?? 1);
   }

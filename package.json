@@ -1,6 +1,6 @@
 {
   "name": "starshot",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Cloudflare Worker and universal CLI tools for screenshot links.",
   "license": "MIT",
   "repository": {
