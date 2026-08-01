@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 if (process.platform !== "darwin") {
@@ -33,21 +34,42 @@ if (resolved.status !== 0 || !token) {
   process.exit(resolved.status ?? 1);
 }
 
-const stored = spawnSync(
-  "/usr/bin/security",
-  [
-    "add-generic-password",
-    "-U",
-    "-s", "co.rockstarsunlimited.starshot",
-    "-a", "finder-upload-token",
-    "-T", "/usr/bin/security",
-    "-w",
-  ],
-  { input: `${token}\n${token}\n`, stdio: ["pipe", "inherit", "inherit"] },
-);
+const credentialDir = mkdtempSync(join(tmpdir(), "starshot-keychain-"));
+const credentialPath = join(credentialDir, "credential-input");
+writeFileSync(credentialPath, `${token}\n${token}\n`, { mode: 0o600 });
+const credentialFd = openSync(credentialPath, "r");
+let stored;
+try {
+  stored = spawnSync(
+    "/usr/bin/security",
+    [
+      "add-generic-password",
+      "-U",
+      "-s", "co.rockstarsunlimited.starshot",
+      "-a", "finder-upload-token",
+      "-T", "/usr/bin/security",
+      "-w",
+    ],
+    { encoding: "utf8", stdio: [credentialFd, "ignore", "pipe"] },
+  );
+} finally {
+  closeSync(credentialFd);
+  rmSync(credentialDir, { recursive: true, force: true });
+}
 if (stored.status !== 0) {
+  if (stored.stderr.trim()) console.error(stored.stderr.trim());
   console.error("Could not store the Finder upload credential in macOS Keychain.");
   process.exit(stored.status ?? 1);
+}
+
+const verified = spawnSync(
+  "/usr/bin/security",
+  ["find-generic-password", "-s", "co.rockstarsunlimited.starshot", "-a", "finder-upload-token", "-w"],
+  { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+);
+if (verified.status !== 0 || verified.stdout.trim() !== token) {
+  console.error("The Finder upload credential could not be verified.");
+  process.exit(verified.status ?? 1);
 }
 
 console.log("Finder upload authentication is ready.");
