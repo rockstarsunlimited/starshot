@@ -110,7 +110,9 @@ const result = spawnSync(resolve(root, script), commandArgs, {
   cwd: root,
   env: {
     ...process.env,
-    STARSHOT_EXECUTABLE: resolve(process.argv[1] ?? resolve(root, "bin/starshot.ts")),
+    STARSHOT_EXECUTABLE:
+      process.env["STARSHOT_EXECUTABLE"] ??
+      resolve(process.argv[1] ?? resolve(root, "bin/starshot.ts")),
     STARSHOT_LIST_COMMAND: command,
     STARSHOT_SYNC_COMMAND: command,
   },
