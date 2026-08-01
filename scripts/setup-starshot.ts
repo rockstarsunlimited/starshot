@@ -12,7 +12,8 @@ const profilePath =
   process.env["STARSHOT_PROFILE"] ??
   resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
 const wranglerPath = resolve(root, "wrangler.toml");
-const localWranglerPath = resolve(root, "wrangler.local.toml");
+const localWranglerPath = process.env["STARSHOT_WRANGLER_CONFIG"] ??
+  resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/wrangler.toml");
 const dryRun = process.env["STARSHOT_SETUP_DRY_RUN"] === "1";
 const rl = createInterface(input as NodeJS.ReadableStream, output as NodeJS.WritableStream);
 
@@ -222,8 +223,8 @@ function printNextSteps(
 ): void {
   console.log("");
   console.log("Next steps:");
-  console.log("1. Check local config: bun run config:check");
-  console.log("2. Deploy the Worker: bun run deploy");
+  console.log("1. Check local config: starshot config:check");
+  console.log("2. Deploy the Worker: starshot deploy");
   if (secretMode === "skip") {
     console.log(
       `3. Upload the Keychain-stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
@@ -238,7 +239,7 @@ function printNextSteps(
   } else {
     console.log(`4. Add a Worker custom domain or route for ${publicBaseUrl} in Cloudflare.`);
   }
-  console.log("5. Test an upload: bun run starshot upload-file ./screenshot.png");
+  console.log("5. Test an upload: starshot upload-file ./screenshot.png");
   if (process.platform === "darwin") {
     console.log(installedFinderService
       ? "6. Finder Quick Action installed: right-click an image and choose Starshot Upload."
