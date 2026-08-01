@@ -9,7 +9,6 @@ class Starshot < Formula
   version "@VERSION@"
   sha256 "@SHA256@"
   license "MIT"
-  revision 1
 
   depends_on "bun"
   depends_on :macos
