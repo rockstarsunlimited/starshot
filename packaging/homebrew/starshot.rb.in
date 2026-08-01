@@ -8,8 +8,8 @@ class Starshot < Formula
   url "@URL@"
   version "@VERSION@"
   sha256 "@SHA256@"
-  revision 1
   license "MIT"
+  revision 1
 
   depends_on "bun"
   depends_on :macos
