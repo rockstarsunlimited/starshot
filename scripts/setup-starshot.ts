@@ -8,7 +8,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const profilePath = resolve(root, ".varlock/profiles/starshot.env");
+const profilePath =
+  process.env["STARSHOT_PROFILE"] ??
+  resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
 const wranglerPath = resolve(root, "wrangler.toml");
 const localWranglerPath = resolve(root, "wrangler.local.toml");
 const dryRun = process.env["STARSHOT_SETUP_DRY_RUN"] === "1";
@@ -224,7 +226,7 @@ function printNextSteps(
   console.log("2. Deploy the Worker: bun run deploy");
   if (secretMode === "skip") {
     console.log(
-      "3. Upload the Keychain-stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p .varlock/profiles/starshot.env AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN",
+      `3. Upload the Keychain-stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
     );
   } else {
     console.log("3. AUTH_TOKEN was uploaded to Cloudflare during setup.");
@@ -352,7 +354,7 @@ async function main(): Promise<void> {
   } else {
     console.log("Skipping Worker secret upload.");
     console.log(
-      "After the Worker exists, upload the same Keychain token with: bunx varlock printenv -p .env.schema -p .varlock/profiles/starshot.env AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN",
+      `After the Worker exists, upload the same Keychain token with: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
     );
   }
 

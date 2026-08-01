@@ -4,9 +4,26 @@ set -eu
 SERVICE_NAME="${STARSHOT_SERVICE_NAME:-Starshot Upload}"
 SERVICE_DIR="$HOME/Library/Services/$SERVICE_NAME.workflow"
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-RUNNER="$REPO_DIR/scripts/macos-finder-upload.sh"
+STARSHOT_EXECUTABLE="${STARSHOT_EXECUTABLE:-$(command -v starshot || true)}"
+if [ -z "$STARSHOT_EXECUTABLE" ]; then
+  STARSHOT_EXECUTABLE="$REPO_DIR/bin/starshot.ts"
+fi
+case "$STARSHOT_EXECUTABLE" in
+  /*) ;;
+  *) STARSHOT_EXECUTABLE="$(cd "$(dirname "$STARSHOT_EXECUTABLE")" && pwd)/$(basename "$STARSHOT_EXECUTABLE")" ;;
+esac
 LOG_DIR="$HOME/Library/Logs/Starshot"
 SESSION_CACHE="${STARSHOT_FINDER_SESSION_CACHE:-0}"
+
+shell_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+xml_escape() {
+  printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/"/\&quot;/g; s/'"'"'/\&apos;/g'
+}
+
+RUNNER_COMMAND="$(xml_escape "$(shell_quote "$STARSHOT_EXECUTABLE") finder-upload")"
 
 mkdir -p "$SERVICE_DIR/Contents" "$LOG_DIR"
 
@@ -91,7 +108,7 @@ cat > "$SERVICE_DIR/Contents/document.wflow" <<PLIST
         <key>ActionParameters</key>
         <dict>
           <key>COMMAND_STRING</key>
-          <string>mkdir -p "$HOME/Library/Logs/Starshot"; STARSHOT_FINDER_SESSION_CACHE="$SESSION_CACHE" &quot;$RUNNER&quot; "\$@" >> "$HOME/Library/Logs/Starshot/finder-service.log" 2>> "$HOME/Library/Logs/Starshot/finder-service.err" &amp;</string>
+          <string>mkdir -p "$HOME/Library/Logs/Starshot"; STARSHOT_FINDER_SESSION_CACHE="$SESSION_CACHE" $RUNNER_COMMAND "\$@" >> "$HOME/Library/Logs/Starshot/finder-service.log" 2>> "$HOME/Library/Logs/Starshot/finder-service.err" &amp;</string>
           <key>CheckedForUserDefaultShell</key>
           <false/>
           <key>inputMethod</key>
