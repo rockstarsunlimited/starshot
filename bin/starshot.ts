@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { spawnSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -9,6 +9,8 @@ const args = process.argv.slice(3);
 
 const scripts: Record<string, string> = {
   setup: "scripts/setup-starshot.ts",
+  install: "scripts/install-macos-finder-service.sh",
+  "finder-upload": "scripts/macos-finder-upload.sh",
   agent: "scripts/agent-screenshot.ts",
   "agent-file": "scripts/agent-screenshot.ts",
   last: "scripts/list-urls.ts",
@@ -34,9 +36,11 @@ function help(): void {
 
 Usage:
   starshot setup
+  starshot install
   starshot agent [--format path|url|env|json] [--upload]
   starshot agent-file <image> [--format path|url|env|json]
   starshot upload-file <image> [--scope humans|agents]
+  starshot finder-upload <image> [image ...]
   starshot last [--scope humans|agents]
   starshot list [--since 1h|1d] [--scope humans|agents]
   starshot copy [--since 1h|1d] [--scope humans|agents]
@@ -52,7 +56,13 @@ if (command === "help" || command === "--help" || command === "-h") {
 }
 
 if (command === "upload-file") {
-  const result = spawnSync("cargo", ["run", "--quiet", "--", "upload-file", ...args], {
+  const installedNative = resolve(dirname(process.argv[1] ?? ""), "starshot-native");
+  const nativeCommand = process.env["STARSHOT_NATIVE_BIN"] ??
+    ((await Bun.file(installedNative).exists()) ? installedNative : "cargo");
+  const nativeArgs = nativeCommand === "cargo"
+    ? ["run", "--quiet", "--", "upload-file", ...args]
+    : ["upload-file", ...args];
+  const result = spawnSync(nativeCommand, nativeArgs, {
     cwd: root,
     env: process.env,
     stdio: "inherit",
@@ -72,12 +82,16 @@ const commandArgs =
     ? ["--mode", "file", ...args]
     : args;
 
+const userProfilePath = process.env["STARSHOT_PROFILE"] ??
+  join(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
+const legacyProfilePath = resolve(root, ".varlock/profiles/starshot.env");
+
 if (varlockCommands.some((varlockCommand) => varlockCommand === command) && process.env["STARSHOT_VARLOCK_WRAPPED"] !== "1") {
-  const profilePath = resolve(root, ".varlock/profiles/starshot.env");
+  const profilePath = (await Bun.file(userProfilePath).exists()) ? userProfilePath : legacyProfilePath;
   const varlockArgs = ["varlock", "run", "-p", ".env.schema"];
   try {
     if (await Bun.file(profilePath).exists()) {
-      varlockArgs.push("-p", ".varlock/profiles/starshot.env");
+      varlockArgs.push("-p", profilePath);
     }
   } catch {
     // Fall back to schema-only resolution.
@@ -94,7 +108,12 @@ if (varlockCommands.some((varlockCommand) => varlockCommand === command) && proc
 
 const result = spawnSync(resolve(root, script), commandArgs, {
   cwd: root,
-  env: { ...process.env, STARSHOT_LIST_COMMAND: command, STARSHOT_SYNC_COMMAND: command },
+  env: {
+    ...process.env,
+    STARSHOT_EXECUTABLE: resolve(process.argv[1] ?? resolve(root, "bin/starshot.ts")),
+    STARSHOT_LIST_COMMAND: command,
+    STARSHOT_SYNC_COMMAND: command,
+  },
   stdio: "inherit",
 });
 

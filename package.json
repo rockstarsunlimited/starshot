@@ -1,6 +1,6 @@
 {
   "name": "starshot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Cloudflare Worker and universal CLI tools for screenshot links.",
   "license": "MIT",
   "repository": {
@@ -13,6 +13,7 @@
   "files": [
     "bin/",
     "scripts/",
+    "packaging/",
     "src/",
     ".env.schema",
     "Cargo.toml",
@@ -32,7 +33,8 @@
     "agent": "sh -c 'if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bin/starshot.ts agent \"$@\"; else varlock run -p .env.schema -- bin/starshot.ts agent \"$@\"; fi' --",
     "list": "sh -c 'if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bin/starshot.ts list \"$@\"; else varlock run -p .env.schema -- bin/starshot.ts list \"$@\"; fi' --",
     "sync": "sh -c 'if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bin/starshot.ts sync \"$@\"; else varlock run -p .env.schema -- bin/starshot.ts sync \"$@\"; fi' --",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "release:homebrew": "scripts/build-homebrew-release.sh"
   },
   "dependencies": {
     "@types/bun": "^1.3.14",

@@ -6,6 +6,13 @@ cd "$REPO_DIR"
 
 export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 SESSION_ENV="${STARSHOT_FINDER_SESSION_ENV:-${TMPDIR:-/tmp}/starshot-finder.env}"
+USER_PROFILE="${STARSHOT_PROFILE:-$HOME/Library/Application Support/Starshot/starshot.env}"
+LEGACY_PROFILE="$REPO_DIR/.varlock/profiles/starshot.env"
+if [ -f "$USER_PROFILE" ]; then
+  PROFILE="$USER_PROFILE"
+else
+  PROFILE="$LEGACY_PROFILE"
+fi
 
 shell_quote() {
   printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
@@ -13,15 +20,15 @@ shell_quote() {
 
 resolve_profile_value() {
   key="$1"
-  if [ ! -f .varlock/profiles/starshot.env ]; then
+  if [ ! -f "$PROFILE" ]; then
     return 1
   fi
   if [ -x node_modules/.bin/varlock ]; then
-    node_modules/.bin/varlock printenv -p .env.schema -p .varlock/profiles/starshot.env "$key"
+    node_modules/.bin/varlock printenv -p .env.schema -p "$PROFILE" "$key"
   elif command -v varlock >/dev/null 2>&1; then
-    varlock printenv -p .env.schema -p .varlock/profiles/starshot.env "$key"
+    varlock printenv -p .env.schema -p "$PROFILE" "$key"
   elif command -v bunx >/dev/null 2>&1; then
-    bunx varlock printenv -p .env.schema -p .varlock/profiles/starshot.env "$key"
+    bunx varlock printenv -p .env.schema -p "$PROFILE" "$key"
   else
     return 1
   fi
@@ -101,8 +108,17 @@ fi
 save_session_env
 
 last_url=""
+NATIVE_COMMAND="${STARSHOT_NATIVE_BIN:-$(command -v starshot-native || true)}"
 for file in "$@"; do
-  url="$(cargo run --quiet -- upload-file "$file" --scope humans)"
+  if [ -n "$NATIVE_COMMAND" ]; then
+    if ! url="$("$NATIVE_COMMAND" upload-file "$file" --scope humans)"; then
+      notify "Upload failed. See the Starshot Finder log."
+      exit 1
+    fi
+  elif ! url="$(cargo run --quiet -- upload-file "$file" --scope humans)"; then
+    notify "Upload failed. See the Starshot Finder log."
+    exit 1
+  fi
   last_url="$url"
 done
 

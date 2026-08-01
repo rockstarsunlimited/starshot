@@ -8,6 +8,26 @@ Free to use, fork, and modify. PRs for features and fixes are welcome; credit is
 
 ## Setup
 
+### Homebrew (recommended on macOS)
+
+```sh
+brew tap rockstarsunlimited/starshot
+brew install starshot
+starshot setup
+```
+
+Homebrew installs `starshot` at a stable path (`/opt/homebrew/bin/starshot` on Apple Silicon or `/usr/local/bin/starshot` on Intel). When setup installs the **Starshot Upload** Finder Quick Action, the workflow calls that stable executable instead of a source checkout. Configuration lives in `~/Library/Application Support/Starshot/starshot.env`, outside the Homebrew Cellar, so it survives upgrades.
+
+Update Starshot and refresh the Finder action with:
+
+```sh
+brew update
+brew upgrade starshot
+starshot install
+```
+
+### From source
+
 ```sh
 git clone git@github.com:rockstarsunlimited/starshot.git
 cd starshot
@@ -21,14 +41,14 @@ Run setup:
 bun run setup
 ```
 
-Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, generates one upload token, stores the local uploader token through Varlock/macOS Keychain, writes local settings to `.varlock/profiles/starshot.env`, and writes Worker deployment settings to `wrangler.local.toml`.
+Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, generates one upload token, stores the local uploader token through Varlock/macOS Keychain, writes local settings to `~/Library/Application Support/Starshot/starshot.env`, and writes Worker deployment settings to `wrangler.local.toml`.
 
 `PUBLIC_BASE_URL` controls the URLs Starshot prints. If you choose `workers-dev`, paste the production Worker URL, for example `https://starshot.example.workers.dev`. If you choose `custom-domain`, setup writes a `[[routes]]` Custom Domain entry to `wrangler.local.toml`; `bun run deploy` will attach that domain. The local Wrangler config is git-ignored so personal domains and bucket names do not get committed to this public repo. You can also add a domain in the Cloudflare dashboard under Workers & Pages > your Worker > Domains.
 
 If you choose `Worker secret setup: skip`, deploy or create the Worker first, then upload the same token later with:
 
 ```sh
-bunx varlock printenv -p .env.schema -p .varlock/profiles/starshot.env AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN
+bunx varlock printenv -p .env.schema -p "$HOME/Library/Application Support/Starshot/starshot.env" AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN
 ```
 
 If the Worker already exists and you want setup to upload the secret immediately, choose `Worker secret setup: now`.
@@ -114,6 +134,17 @@ If installed as a package, use:
 bunx starshot setup
 bunx starshot upload-file ./screenshot.png
 ```
+
+## Release packaging
+
+Maintainers can build the native macOS client, self-contained Homebrew archive, and rendered formula with:
+
+```sh
+bun install --frozen-lockfile
+scripts/build-homebrew-release.sh
+```
+
+Publish `build/homebrew-release/starshot-macos.zip` on the matching `vX.Y.Z` GitHub release, then copy `build/homebrew-release/starshot.rb` to the `rockstarsunlimited/homebrew-starshot` tap.
 
 ## Checks
 
