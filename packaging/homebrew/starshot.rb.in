@@ -7,8 +7,8 @@ class Starshot < Formula
   homepage "https://github.com/rockstarsunlimited/starshot"
   url "@URL@"
   version "@VERSION@"
-  revision 1
   sha256 "@SHA256@"
+  revision 1
   license "MIT"
 
   depends_on "bun"
