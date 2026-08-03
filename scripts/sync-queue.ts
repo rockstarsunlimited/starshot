@@ -12,9 +12,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, sep } from "node:path";
+import { starshotStateDir } from "./platform-paths";
 
 const stateDir =
-  process.env["STARSHOT_STATE_DIR"] || `${process.env["HOME"]}/Library/Application Support/Starshot`;
+  process.env["STARSHOT_STATE_DIR"] || starshotStateDir();
 const queueDir = join(stateDir, "queue");
 const inflightDir = join(queueDir, "inflight");
 const failedDir = join(queueDir, "failed");

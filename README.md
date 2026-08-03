@@ -41,7 +41,7 @@ Run setup:
 bun run setup
 ```
 
-Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, generates one upload token, stores the local uploader token through Varlock/macOS Keychain, writes local settings to `~/Library/Application Support/Starshot/starshot.env`, and writes Worker deployment settings to `~/Library/Application Support/Starshot/wrangler.toml`.
+Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, and generates one upload token. On macOS it stores the token through Varlock/macOS Keychain and writes configuration under `~/Library/Application Support/Starshot`. On Linux it writes configuration under `${XDG_CONFIG_HOME:-$HOME/.config}/starshot`; the profile includes the token and is restricted to mode `0600`. Worker deployment settings are written alongside the profile.
 
 `PUBLIC_BASE_URL` controls the URLs Starshot prints. If you choose `workers-dev`, paste the production Worker URL, for example `https://starshot.example.workers.dev`. If you choose `custom-domain`, setup writes a `[[routes]]` Custom Domain entry to the persistent Worker config; `starshot deploy` will attach that domain. Configuration stays outside both the source checkout and Homebrew Cellar. You can also add a domain in the Cloudflare dashboard under Workers & Pages > your Worker > Domains.
 
@@ -52,6 +52,14 @@ bunx varlock printenv -p .env.schema -p "$HOME/Library/Application Support/Stars
 ```
 
 If the Worker already exists and you want setup to upload the secret immediately, choose `Worker secret setup: now`.
+
+Headless Linux setup works interactively or entirely with flags, for example:
+
+```sh
+bun run setup --bucket-mode existing --bucket starshots --secret-mode now \
+  --endpoint-mode custom-domain --custom-domain starshots.example.com \
+  --public-base-url https://starshots.example.com
+```
 
 Setup configures explicit file uploads and agent previews. It does not install an OS-level screenshot watcher and does not change screenshot settings for macOS, Windows, or Linux. On macOS, setup offers to install a Finder Quick Action for right-click uploads; this is enabled by default and can be skipped.
 

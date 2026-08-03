@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import {
   existsSync,
+  chmodSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
@@ -11,14 +12,15 @@ import { createInterface } from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { starshotConfigDir } from "./platform-paths";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const profilePath =
   process.env["STARSHOT_PROFILE"] ??
-  resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
+  resolve(starshotConfigDir(), "starshot.env");
 const wranglerPath = resolve(root, "wrangler.toml");
 const localWranglerPath = process.env["STARSHOT_WRANGLER_CONFIG"] ??
-  resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/wrangler.toml");
+  resolve(starshotConfigDir(), "wrangler.toml");
 const dryRun = process.env["STARSHOT_SETUP_DRY_RUN"] === "1";
 const rl = createInterface(input as NodeJS.ReadableStream, output as NodeJS.WritableStream);
 
@@ -37,6 +39,7 @@ interface ProfileConfig {
   uploadUrl: string;
   agentMaxWidth: string;
   agentQuality: string;
+  authToken: string | undefined;
 }
 
 function argValue(name: string): string | undefined {
@@ -157,6 +160,7 @@ function writeProfile({
   uploadUrl,
   agentMaxWidth,
   agentQuality,
+  authToken,
 }: ProfileConfig): void {
   mkdirSync(dirname(profilePath), { recursive: true });
   const lines = [
@@ -165,6 +169,7 @@ function writeProfile({
     `STARSHOT_AGENT_MAX_WIDTH=${envQuote(agentMaxWidth)}`,
     `STARSHOT_AGENT_QUALITY=${envQuote(agentQuality)}`,
   ];
+  if (authToken) lines.push(`AUTH_TOKEN=${envQuote(authToken)}`);
 
   if (dryRun) {
     console.log(`[dry-run] write ${profilePath}`);
@@ -172,6 +177,7 @@ function writeProfile({
   }
 
   writeFileSync(profilePath, `${lines.join("\n")}\n`);
+  chmodSync(profilePath, 0o600);
 }
 
 function storeTokenInKeychain(token: string): void {
@@ -196,6 +202,16 @@ function storeTokenInKeychain(token: string): void {
   if (result.status !== 0) {
     console.error("Failed to store AUTH_TOKEN in macOS Keychain through Varlock.");
     process.exit(result.status ?? 1);
+  }
+}
+
+function storeLocalToken(token: string): void {
+  if (process.platform === "darwin") {
+    storeTokenInKeychain(token);
+    storeFinderTokenInKeychain(token);
+    console.log("Stored AUTH_TOKEN locally in macOS Keychain.");
+  } else {
+    console.log(`Stored AUTH_TOKEN in ${profilePath} (permissions: 0600).`);
   }
 }
 
@@ -257,7 +273,7 @@ function printNextSteps(
   console.log("2. Deploy the Worker: starshot deploy");
   if (secretMode === "skip") {
     console.log(
-      `3. Upload the Keychain-stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
+      `3. Upload the locally stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
     );
   } else {
     console.log("3. AUTH_TOKEN was uploaded to Cloudflare during setup.");
@@ -368,10 +384,9 @@ async function main(): Promise<void> {
     uploadUrl,
     agentMaxWidth,
     agentQuality,
+    authToken: process.platform === "darwin" ? undefined : token,
   });
-  storeTokenInKeychain(token);
-  storeFinderTokenInKeychain(token);
-  console.log("Stored AUTH_TOKEN locally in macOS Keychain.");
+  storeLocalToken(token);
 
   if (bucketMode === "create") {
     createR2Bucket(bucketName);
@@ -386,7 +401,7 @@ async function main(): Promise<void> {
   } else {
     console.log("Skipping Worker secret upload.");
     console.log(
-      `After the Worker exists, upload the same Keychain token with: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
+      `After the Worker exists, upload the same local token with: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
     );
   }
 

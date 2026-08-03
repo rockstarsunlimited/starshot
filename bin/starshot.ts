@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { starshotConfigDir } from "../scripts/platform-paths";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const command = process.argv[2] ?? "help";
@@ -89,9 +90,9 @@ const commandArgs =
     : args;
 
 const userProfilePath = process.env["STARSHOT_PROFILE"] ??
-  join(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
+  join(starshotConfigDir(), "starshot.env");
 const userWranglerPath = process.env["STARSHOT_WRANGLER_CONFIG"] ??
-  join(process.env["HOME"] ?? "", "Library/Application Support/Starshot/wrangler.toml");
+  join(starshotConfigDir(), "wrangler.toml");
 const legacyProfilePath = resolve(root, ".varlock/profiles/starshot.env");
 
 if (varlockCommands.some((varlockCommand) => varlockCommand === command) && process.env["STARSHOT_VARLOCK_WRAPPED"] !== "1") {

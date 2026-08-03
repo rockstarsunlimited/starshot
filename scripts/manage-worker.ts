@@ -4,13 +4,14 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { starshotConfigDir } from "./platform-paths";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const command = process.env["STARSHOT_MANAGE_COMMAND"] ?? process.argv[2] ?? "config:check";
 const configPath = process.env["STARSHOT_WRANGLER_CONFIG"] ??
-  resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/wrangler.toml");
+  resolve(starshotConfigDir(), "wrangler.toml");
 const profilePath = process.env["STARSHOT_PROFILE"] ??
-  resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
+  resolve(starshotConfigDir(), "starshot.env");
 
 if (!existsSync(configPath)) {
   console.error(`Worker config not found: ${configPath}`);
