@@ -132,6 +132,7 @@ async function upload(file: string): Promise<string> {
       Authorization: `Bearer ${token}`,
       "Content-Type": contentType(file),
       "X-Starshot-Scope": "agents",
+      "X-Starshot-Project": process.env["STARSHOT_PROJECT_ID"] || "default",
     },
     body: Bun.file(file),
   });

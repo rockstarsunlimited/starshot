@@ -101,9 +101,13 @@ Configuration is per user, not per checkout. On Linux, `bun run setup` writes `~
 
 Setup configures explicit file uploads and agent previews. It does not install an OS-level screenshot watcher and does not change screenshot settings for macOS, Windows, or Linux. On macOS, setup offers to install a Finder Quick Action for right-click uploads; this is enabled by default and can be skipped.
 
+Setup also asks for an agent project ID, defaulting to a slug of the checkout directory name. Agent uploads use `agents/<project-id>/...`, and agent listing is filtered to that project. Override it non-interactively with `--project-id <slug>` or at runtime with `STARSHOT_PROJECT_ID`.
+
+Project IDs provide organization, project-specific listing, and lifecycle prefixes inside a shared bucket. They are not an authorization boundary: configurations sharing one Worker `AUTH_TOKEN` can still access the same Worker. Use a separate Worker token with enforced authorization, or a separate Worker and bucket, when projects require hard PII isolation.
+
 R2 keys are split by prefix: `humans/...` for normal screenshot uploads and `agents/...` for agent/headless uploads. Set bucket lifecycle rules in Cloudflare for retention, for example deleting `agents/` after fewer days than `humans/`.
 
-Useful setup flags: `--wrangler-profile <name>`, `--cloudflare-account-id <id>`, `--bucket-mode create|existing|skip`, `--token-mode generate|reuse`, `--secret-mode now|skip`, `--endpoint-mode custom-domain|workers-dev`, `--custom-domain`, `--custom-domain <hostname>`, `--no-custom-domain`, `--agent-max-width 1280`, `--agent-quality 60`, `--install-finder-service`, `--skip-finder-service`.
+Useful setup flags: `--wrangler-profile <name>`, `--cloudflare-account-id <id>`, `--bucket-mode create|existing|skip`, `--token-mode generate|reuse`, `--secret-mode now|skip`, `--project-id <slug>`, `--endpoint-mode custom-domain|workers-dev`, `--custom-domain`, `--custom-domain <hostname>`, `--no-custom-domain`, `--agent-max-width 1280`, `--agent-quality 60`, `--install-finder-service`, `--skip-finder-service`.
 
 ```sh
 starshot config:check

@@ -169,6 +169,9 @@ async function upload(item: QueueItem): Promise<UploadResult> {
       Authorization: `Bearer ${token}`,
       "Content-Type": item.content_type,
       "X-Starshot-Scope": item.scope || "humans",
+      ...((item.scope || "humans") === "agents"
+        ? { "X-Starshot-Project": process.env["STARSHOT_PROJECT_ID"] || "default" }
+        : {}),
     },
     body: Bun.file(item.file),
     signal: AbortSignal.timeout(30_000),

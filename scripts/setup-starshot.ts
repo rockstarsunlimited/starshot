@@ -42,6 +42,7 @@ interface ProfileConfig {
   authToken: string | undefined;
   wranglerProfile: string;
   cloudflareAccountId: string;
+  projectId: string;
 }
 
 function argValue(name: string): string | undefined {
@@ -97,6 +98,15 @@ function validateInteger(name: string, value: string, min: number, max?: number)
   }
 
   return value;
+}
+
+function validateProjectId(value: string): string {
+  const normalized = value.toLowerCase().replaceAll(/[^a-z0-9_-]+/g, "-").replaceAll(/^-+|-+$/g, "");
+  if (!normalized || normalized.length > 63) {
+    console.error("Agent project ID must become a non-empty slug of at most 63 characters.");
+    process.exit(1);
+  }
+  return normalized;
 }
 
 function run(command: string, args: string[], options: RunOptions = {}): { status: number | null } {
@@ -196,6 +206,7 @@ function writeProfile({
   authToken,
   wranglerProfile,
   cloudflareAccountId,
+  projectId,
 }: ProfileConfig): void {
   mkdirSync(dirname(profilePath), { recursive: true });
   const lines = [
@@ -203,6 +214,7 @@ function writeProfile({
     `STARSHOT_UPLOAD_URL=${envQuote(uploadUrl)}`,
     `STARSHOT_AGENT_MAX_WIDTH=${envQuote(agentMaxWidth)}`,
     `STARSHOT_AGENT_QUALITY=${envQuote(agentQuality)}`,
+    `STARSHOT_PROJECT_ID=${envQuote(projectId)}`,
   ];
   if (authToken) lines.push(`AUTH_TOKEN=${envQuote(authToken)}`);
   if (wranglerProfile) lines.push(`STARSHOT_WRANGLER_PROFILE=${envQuote(wranglerProfile)}`);
@@ -465,6 +477,10 @@ async function main(): Promise<void> {
     1,
     100,
   );
+  const defaultProjectId = validateProjectId(root.split(/[\\/]/).at(-1) ?? "project");
+  const projectId = validateProjectId(
+    argValue("--project-id") ?? await prompt("Agent project ID", defaultProjectId),
+  );
   const installFinderService = process.platform === "darwin" &&
     !hasArg("--skip-finder-service") &&
     (hasArg("--install-finder-service") ||
@@ -480,6 +496,7 @@ async function main(): Promise<void> {
     authToken: process.platform === "darwin" ? undefined : token,
     wranglerProfile,
     cloudflareAccountId,
+    projectId,
   });
   storeLocalToken(token);
 

@@ -83,6 +83,9 @@ async function main(): Promise<void> {
 
   const apiUrl = new URL("/api/list", uploadUrl);
   apiUrl.searchParams.set("scope", argValue("--scope", "humans"));
+  if (apiUrl.searchParams.get("scope") === "agents" && process.env["STARSHOT_PROJECT_ID"]) {
+    apiUrl.searchParams.set("project", process.env["STARSHOT_PROJECT_ID"]!);
+  }
   apiUrl.searchParams.set("limit", command === "last" ? "1" : argValue("--limit", "100"));
   const sinceRaw = command === "last"
     ? argValue("--since", undefined)

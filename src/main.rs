@@ -84,11 +84,15 @@ Environment:
             return Err("--scope must be humans or agents".into());
         }
 
-        let mut response = ureq::post(&upload_url)
+        let mut request = ureq::post(&upload_url)
             .header("Authorization", &format!("Bearer {token}"))
             .header("Content-Type", content_type(path)?)
-            .header("X-Starshot-Scope", &scope)
-            .send(ureq::SendBody::from_owned_reader(file))?;
+            .header("X-Starshot-Scope", &scope);
+        if scope == "agents" {
+            let project = env::var("STARSHOT_PROJECT_ID").unwrap_or_else(|_| "default".to_string());
+            request = request.header("X-Starshot-Project", &project);
+        }
+        let mut response = request.send(ureq::SendBody::from_owned_reader(file))?;
 
         if !response.status().is_success() {
             let status = response.status();

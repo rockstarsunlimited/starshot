@@ -59,6 +59,16 @@ async fn handle_list(req: &Request, env: Env) -> Result<Response> {
         "humans" => "humans",
         _ => return text_response("invalid scope", 400),
     };
+    let project = url
+        .query_pairs()
+        .find(|(key, _)| key == "project")
+        .map(|(_, value)| value.into_owned());
+    if project
+        .as_deref()
+        .is_some_and(|value| !valid_project_id(value))
+    {
+        return text_response("invalid project", 400);
+    }
     let limit = url
         .query_pairs()
         .find(|(key, _)| key == "limit")
@@ -71,7 +81,12 @@ async fn handle_list(req: &Request, env: Env) -> Result<Response> {
         .map(|(_, value)| value.to_string());
     let public_base_url = public_base_url(&env);
     let bucket = env.bucket("SCREENSHOTS")?;
-    let objects = list_objects_with_prefix(&bucket, &format!("{scope}/")).await?;
+    let prefix = if scope == "agents" {
+        project.map_or_else(|| "agents/".to_string(), |value| format!("agents/{value}/"))
+    } else {
+        "humans/".to_string()
+    };
+    let objects = list_objects_with_prefix(&bucket, &prefix).await?;
 
     let mut items = objects
         .into_iter()
@@ -139,7 +154,15 @@ async fn handle_upload(req: &mut Request, env: Env) -> Result<Response> {
         Some(scope) => scope,
         None => return text_response("invalid upload scope", 400),
     };
-    let key = object_key(&bytes, ext, scope);
+    let project = if scope == "agents" {
+        match upload_project(req)? {
+            Some(value) => Some(value),
+            None => return text_response("invalid agent project", 400),
+        }
+    } else {
+        None
+    };
+    let key = object_key(&bytes, ext, scope, project.as_deref());
     let bucket = env.bucket("SCREENSHOTS")?;
     let http_metadata = HttpMetadata {
         content_type: Some(content_type),
@@ -254,6 +277,22 @@ fn upload_scope(req: &Request) -> Result<Option<&'static str>> {
     }
 }
 
+fn valid_project_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 63
+        && value.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_')
+        })
+}
+
+fn upload_project(req: &Request) -> Result<Option<String>> {
+    let value = req
+        .headers()
+        .get("X-Starshot-Project")?
+        .unwrap_or_else(|| "default".to_string());
+    Ok(valid_project_id(&value).then_some(value))
+}
+
 fn extension_for_content_type(content_type: &str) -> Option<&'static str> {
     match content_type {
         "image/png" => Some("png"),
@@ -297,11 +336,17 @@ fn hash_suffix(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn object_key(bytes: &[u8], ext: &str, scope: &str) -> String {
-    object_key_at(&js_sys::Date::new_0(), bytes, ext, scope)
+fn object_key(bytes: &[u8], ext: &str, scope: &str, project: Option<&str>) -> String {
+    object_key_at(&js_sys::Date::new_0(), bytes, ext, scope, project)
 }
 
-fn object_key_at(now: &js_sys::Date, bytes: &[u8], ext: &str, scope: &str) -> String {
+fn object_key_at(
+    now: &js_sys::Date,
+    bytes: &[u8],
+    ext: &str,
+    scope: &str,
+    project: Option<&str>,
+) -> String {
     let year = now.get_utc_full_year();
     let month = now.get_utc_month() + 1;
     let day = now.get_utc_date();
@@ -311,9 +356,8 @@ fn object_key_at(now: &js_sys::Date, bytes: &[u8], ext: &str, scope: &str) -> St
     let millisecond = now.get_utc_milliseconds();
     let suffix = hash_suffix(bytes);
 
-    format!(
-        "{scope}/{year:04}/{month:02}/{day:02}/{year:04}-{month:02}-{day:02}T{hour:02}-{minute:02}-{second:02}-{millisecond:03}_{suffix}.{ext}"
-    )
+    let prefix = project.map_or_else(|| scope.to_string(), |value| format!("{scope}/{value}"));
+    format!("{prefix}/{year:04}/{month:02}/{day:02}/{year:04}-{month:02}-{day:02}T{hour:02}-{minute:02}-{second:02}-{millisecond:03}_{suffix}.{ext}")
 }
 
 fn valid_public_key(key: &str) -> bool {
@@ -374,9 +418,20 @@ mod tests {
     #[test]
     fn extracts_timestamp_from_scoped_key() {
         assert_eq!(
-            timestamp_from_key("agents/2026/07/07/2026-07-07T12-34-56-789_abcdef123456.jpg"),
+            timestamp_from_key(
+                "agents/starshot/2026/07/07/2026-07-07T12-34-56-789_abcdef123456.jpg"
+            ),
             Some("2026-07-07 12:34:56.789".to_string())
         );
+    }
+
+    #[test]
+    fn validates_agent_project_ids() {
+        assert!(valid_project_id("starshot"));
+        assert!(valid_project_id("client_42-prod"));
+        assert!(!valid_project_id(""));
+        assert!(!valid_project_id("Client PII"));
+        assert!(!valid_project_id("../secret"));
     }
 
     #[test]
