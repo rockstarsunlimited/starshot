@@ -254,6 +254,7 @@ function storeLocalToken(token: string): void {
 
 function printWorkerBuildStatus(): void {
   if (dryRun) return;
+  if (existsSync(resolve(root, ".starshot-prebuilt-worker")) && existsSync(resolve(root, "build/index.js"))) return;
   const result = spawnSync("worker-build", ["--version"], { stdio: "ignore" });
   if (result.status === 0) return;
   console.log("");

@@ -58,12 +58,14 @@ if (command !== "deploy") {
   process.exit(1);
 }
 
-const workerBuildCheck = spawnSync("worker-build", ["--version"], {
+const prebuiltWorker = existsSync(resolve(root, ".starshot-prebuilt-worker")) &&
+  existsSync(resolve(root, "build/index.js"));
+const workerBuildCheck = prebuiltWorker ? { status: 0 } : spawnSync("worker-build", ["--version"], {
   cwd: root,
   env: process.env,
   stdio: "ignore",
 });
-if (workerBuildCheck.status !== 0) {
+if (!prebuiltWorker && workerBuildCheck.status !== 0) {
   console.error("`worker-build` is required to deploy Starshot but is not installed.");
   if (process.platform === "linux") {
     console.error("Install its native build prerequisites first:");
@@ -81,7 +83,8 @@ const runtimeConfig = join(runtimeDir, "wrangler.toml");
 const absoluteMain = resolve(root, "build/index.js").replaceAll("\\", "\\\\").replaceAll('"', '\\"');
 const config = sourceConfig
   .replace(/^main = "[^"]*"$/m, `main = "${absoluteMain}"`)
-  .replace(/^command = "cargo install -q worker-build && worker-build --release"$/m, 'command = "worker-build --release"');
+  .replace(/^command = "cargo install -q worker-build && worker-build --release"$/m, 'command = "worker-build --release"')
+  .replace(prebuiltWorker ? /^\[build\]\r?\ncommand = "worker-build --release"\r?\n?/m : /$^/, "");
 writeFileSync(runtimeConfig, config);
 
 try {

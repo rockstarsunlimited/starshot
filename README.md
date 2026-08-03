@@ -38,6 +38,17 @@ bun install
 
 On Debian/Ubuntu, installing `worker-build` may first require `sudo apt-get install pkg-config libssl-dev`. Fedora/RHEL uses `sudo dnf install pkgconf-pkg-config openssl-devel`; Alpine uses `sudo apk add pkgconf openssl-dev`.
 
+### Prebuilt Linux release
+
+On Linux x86_64 with Bun installed, install the latest release without compiling Rust or the Worker:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rockstarsunlimited/starshot/main/scripts/install-linux.sh | sh
+starshot setup
+```
+
+The installer uses `~/.local/lib/starshot` and links commands into `~/.local/bin` by default. Override these with `STARSHOT_INSTALL_DIR` and `STARSHOT_BIN_DIR`. Pin a release with `STARSHOT_VERSION=0.2.8`.
+
 Run setup:
 
 ```sh
@@ -176,7 +187,7 @@ bun install --frozen-lockfile
 scripts/build-homebrew-release.sh
 ```
 
-Publish `build/homebrew-release/starshot-macos.zip` on the matching `vX.Y.Z` GitHub release, then copy `build/homebrew-release/starshot.rb` to the `rockstarsunlimited/homebrew-starshot` tap.
+Publish `build/homebrew-release/starshot-macos.zip` on the matching `vX.Y.Z` GitHub release, then copy `build/homebrew-release/starshot.rb` to the `rockstarsunlimited/homebrew-starshot` tap. Tag pushes build and attach the prebuilt Linux x86_64 archive automatically.
 
 ## Checks
 
