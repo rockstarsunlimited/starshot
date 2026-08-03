@@ -62,28 +62,7 @@ if (command === "help" || command === "--help" || command === "-h") {
   process.exit(0);
 }
 
-if (command === "upload-file") {
-  const installedNative = resolve(dirname(process.argv[1] ?? ""), process.platform === "win32" ? "starshot-native.exe" : "starshot-native");
-  const nativeCommand = process.env["STARSHOT_NATIVE_BIN"] ??
-    ((await Bun.file(installedNative).exists()) ? installedNative : "cargo");
-  const nativeArgs = nativeCommand === "cargo"
-    ? ["run", "--quiet", "--", "upload-file", ...args]
-    : ["upload-file", ...args];
-  const result = spawnSync(nativeCommand, nativeArgs, {
-    cwd: root,
-    env: process.env,
-    stdio: "inherit",
-  });
-  process.exit(result.status ?? 1);
-}
-
 const script = scripts[command];
-if (!script) {
-  console.error(`Unknown command: ${command}`);
-  help();
-  process.exit(1);
-}
-
 const commandArgs =
   command === "agent-file"
     ? ["--mode", "file", ...args]
@@ -113,6 +92,30 @@ if (varlockCommands.some((varlockCommand) => varlockCommand === command) && proc
     stdio: "inherit",
   });
   process.exit(result.status ?? 1);
+}
+
+if (command === "upload-file") {
+  const installedNative = resolve(dirname(process.argv[1] ?? ""), process.platform === "win32" ? "starshot-native.exe" : "starshot-native");
+  const nativeCommand = process.env["STARSHOT_NATIVE_BIN"] ??
+    ((await Bun.file(installedNative).exists()) ? installedNative : "cargo");
+  const nativeArgs = nativeCommand === "cargo"
+    ? ["run", "--quiet", "--", "upload-file", ...args]
+    : ["upload-file", ...args];
+  const result = spawnSync(nativeCommand, nativeArgs, {
+    cwd: root,
+    env: process.env,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    console.error(`${nativeCommand} failed: ${result.error.message}`);
+  }
+  process.exit(result.status ?? 1);
+}
+
+if (!script) {
+  console.error(`Unknown command: ${command}`);
+  help();
+  process.exit(1);
 }
 
 const scriptPath = resolve(root, script);
