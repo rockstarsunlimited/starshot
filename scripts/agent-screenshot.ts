@@ -69,10 +69,13 @@ function validateInteger(name: string, value: string, min: number, max?: number)
 
 function run(command: string, commandArgs: string[]): string {
   const result = spawnSync(command, commandArgs, { encoding: "utf8" });
-  if (result.status !== 0) {
-    throw new Error(result.stderr.trim() || `${command} failed`);
+  if (result.error) {
+    throw new Error(`${command} failed: ${result.error.message}`);
   }
-  return result.stdout;
+  if (result.status !== 0) {
+    throw new Error(result.stderr?.trim() || `${command} failed`);
+  }
+  return result.stdout ?? "";
 }
 
 function latestImage(dir: string): string {
