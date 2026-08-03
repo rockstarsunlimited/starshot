@@ -138,6 +138,26 @@ function supportsWranglerProfiles(): boolean {
   return result.status === 0 && result.stdout.includes("--profile");
 }
 
+function commandAvailable(command: string, args: string[]): boolean {
+  const result = spawnSync(command, args, { stdio: "ignore" });
+  return result.status === 0;
+}
+
+function printImageMagickStatus(): void {
+  if (process.platform !== "linux") return;
+  const hasImageMagick = commandAvailable("magick", ["-version"]) ||
+    (commandAvailable("convert", ["-version"]) && commandAvailable("identify", ["-version"]));
+  if (hasImageMagick) return;
+
+  console.log("");
+  console.log("Optional: install ImageMagick to resize agent previews:");
+  console.log("  Debian/Ubuntu: sudo apt-get install imagemagick");
+  console.log("  Fedora/RHEL:   sudo dnf install ImageMagick");
+  console.log("  Alpine:        sudo apk add imagemagick");
+  console.log("  Arch:          sudo pacman -S imagemagick");
+  console.log("ImageMagick was not found. Agent previews will remain unprocessed original images until it is installed.");
+}
+
 function checkWranglerAuth(wranglerProfile: string, cloudflareAccountId = ""): void {
   console.log("");
   console.log(`Checking Cloudflare authentication${cloudflareAccountId ? ` for account \"${cloudflareAccountId}\"` : ""}...`);
@@ -379,6 +399,8 @@ async function main(): Promise<void> {
     console.error("wrangler.toml not found. Run setup from the Starshot project root.");
     process.exit(1);
   }
+
+  printImageMagickStatus();
 
   const profileSupport = supportsWranglerProfiles();
   const wranglerProfileArg = argValue("--wrangler-profile");
