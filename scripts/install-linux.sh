@@ -15,8 +15,8 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! command -v magick >/dev/null 2>&1 &&
-  { ! command -v convert >/dev/null 2>&1 || ! command -v identify >/dev/null 2>&1; }; then
+if ! magick -version >/dev/null 2>&1 &&
+  { ! convert -version >/dev/null 2>&1 || ! identify -version >/dev/null 2>&1; }; then
   echo ""
   echo "Optional: install ImageMagick to resize agent previews:"
   echo "  Debian/Ubuntu: sudo apt-get install imagemagick"
