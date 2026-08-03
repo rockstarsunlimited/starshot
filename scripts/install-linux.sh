@@ -15,6 +15,17 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 1
 fi
 
+if ! magick -version >/dev/null 2>&1 &&
+  { ! convert -version >/dev/null 2>&1 || ! identify -version >/dev/null 2>&1; }; then
+  echo ""
+  echo "Optional: install ImageMagick to resize agent previews:"
+  echo "  Debian/Ubuntu: sudo apt-get install imagemagick"
+  echo "  Fedora/RHEL:   sudo dnf install ImageMagick"
+  echo "  Alpine:        sudo apk add imagemagick"
+  echo "  Arch:          sudo pacman -S imagemagick"
+  echo "Without it, Starshot will use original images for agent previews."
+fi
+
 version="${STARSHOT_VERSION:-latest}"
 if [ "$version" = "latest" ]; then
   url="https://github.com/rockstarsunlimited/starshot/releases/latest/download/$asset"
