@@ -58,13 +58,30 @@ if (command !== "deploy") {
   process.exit(1);
 }
 
+const workerBuildCheck = spawnSync("worker-build", ["--version"], {
+  cwd: root,
+  env: process.env,
+  stdio: "ignore",
+});
+if (workerBuildCheck.status !== 0) {
+  console.error("`worker-build` is required to deploy Starshot but is not installed.");
+  if (process.platform === "linux") {
+    console.error("Install its native build prerequisites first:");
+    console.error("  Debian/Ubuntu: sudo apt-get install pkg-config libssl-dev");
+    console.error("  Fedora/RHEL:   sudo dnf install pkgconf-pkg-config openssl-devel");
+    console.error("  Alpine:        sudo apk add pkgconf openssl-dev");
+  }
+  console.error("Then run: cargo install --locked worker-build");
+  console.error("Also ensure the target exists: rustup target add wasm32-unknown-unknown");
+  process.exit(1);
+}
+
 const runtimeDir = mkdtempSync(join(tmpdir(), "starshot-wrangler-"));
 const runtimeConfig = join(runtimeDir, "wrangler.toml");
 const absoluteMain = resolve(root, "build/index.js").replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-const config = sourceConfig.replace(
-  /^main = "[^"]*"$/m,
-  `main = "${absoluteMain}"`,
-);
+const config = sourceConfig
+  .replace(/^main = "[^"]*"$/m, `main = "${absoluteMain}"`)
+  .replace(/^command = "cargo install -q worker-build && worker-build --release"$/m, 'command = "worker-build --release"');
 writeFileSync(runtimeConfig, config);
 
 try {

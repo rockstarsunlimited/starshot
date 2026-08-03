@@ -252,6 +252,17 @@ function storeLocalToken(token: string): void {
   }
 }
 
+function printWorkerBuildStatus(): void {
+  if (dryRun) return;
+  const result = spawnSync("worker-build", ["--version"], { stdio: "ignore" });
+  if (result.status === 0) return;
+  console.log("");
+  console.log("Before deploying, install worker-build: cargo install --locked worker-build");
+  if (process.platform === "linux") {
+    console.log("Linux also needs pkg-config and OpenSSL development headers (for example, `sudo apt-get install pkg-config libssl-dev` on Debian/Ubuntu).");
+  }
+}
+
 function storeFinderTokenInKeychain(token: string): void {
   if (process.platform !== "darwin") return;
   if (dryRun) {
@@ -501,6 +512,7 @@ async function main(): Promise<void> {
 
   console.log("Starshot setup complete.");
   console.log(`Profile: ${profilePath}`);
+  printWorkerBuildStatus();
   printNextSteps(secretMode, tokenMode, endpointMode, customDomain, publicBaseUrl, installFinderService);
 }
 

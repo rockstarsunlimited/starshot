@@ -32,8 +32,11 @@ starshot install
 git clone git@github.com:rockstarsunlimited/starshot.git
 cd starshot
 rustup target add wasm32-unknown-unknown
+cargo install --locked worker-build
 bun install
 ```
+
+On Debian/Ubuntu, installing `worker-build` may first require `sudo apt-get install pkg-config libssl-dev`. Fedora/RHEL uses `sudo dnf install pkgconf-pkg-config openssl-devel`; Alpine uses `sudo apk add pkgconf openssl-dev`.
 
 Run setup:
 

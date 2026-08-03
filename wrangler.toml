@@ -3,7 +3,7 @@ main = "build/index.js"
 compatibility_date = "2026-07-07"
 
 [build]
-command = "cargo install -q worker-build && worker-build --release"
+command = "worker-build --release"
 
 [vars]
 PUBLIC_BASE_URL = "http://localhost:8787"
