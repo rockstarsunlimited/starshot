@@ -97,6 +97,8 @@ bun run setup --bucket-mode existing --bucket starshots --secret-mode now \
 
 Before changing Cloudflare resources, setup runs `wrangler whoami`. When the installed Wrangler supports authentication profiles, setup lists them and lets you select one with `--wrangler-profile <name>`; it saves that choice for later commands. If the login can access multiple Cloudflare accounts, pair it with `--cloudflare-account-id <id>`. On a headless machine or with an older Wrangler, set `CLOUDFLARE_API_TOKEN` in the environment instead. API tokens take precedence over profiles and are never copied into Starshot config.
 
+Configuration is per user, not per checkout. On Linux, `bun run setup` writes `~/.config/starshot/starshot.env` and `~/.config/starshot/wrangler.toml`; a shared checkout does not need `.varlock/profiles/starshot.env` or `wrangler.local.toml`. Both `bun run config:check` and `bun run starshot config:check` resolve the same platform-specific configuration.
+
 Setup configures explicit file uploads and agent previews. It does not install an OS-level screenshot watcher and does not change screenshot settings for macOS, Windows, or Linux. On macOS, setup offers to install a Finder Quick Action for right-click uploads; this is enabled by default and can be skipped.
 
 R2 keys are split by prefix: `humans/...` for normal screenshot uploads and `agents/...` for agent/headless uploads. Set bucket lifecycle rules in Cloudflare for retention, for example deleting `agents/` after fewer days than `humans/`.

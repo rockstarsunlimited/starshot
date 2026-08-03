@@ -1,6 +1,6 @@
 {
   "name": "starshot",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Cloudflare Worker and universal CLI tools for screenshot links.",
   "license": "MIT",
   "repository": {
@@ -24,15 +24,15 @@
     "LICENSE"
   ],
   "scripts": {
-    "config:check": "sh -c 'if [ -f .varlock/profiles/starshot.env ]; then varlock load -p .env.schema -p .varlock/profiles/starshot.env; else varlock load -p .env.schema; fi'",
+    "config:check": "bin/starshot.ts config:check",
     "dev": "sh -c 'config=\"\"; if [ -f wrangler.local.toml ]; then config=\"-c wrangler.local.toml\"; fi; if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bunx wrangler dev $config; else varlock run -p .env.schema -- bunx wrangler dev $config; fi'",
-    "deploy": "sh -c 'config=\"\"; if [ -f wrangler.local.toml ]; then config=\"-c wrangler.local.toml\"; fi; if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bunx wrangler deploy $config; else varlock run -p .env.schema -- bunx wrangler deploy $config; fi'",
+    "deploy": "bin/starshot.ts deploy",
     "scan": "varlock scan",
     "setup": "scripts/setup-starshot.ts",
     "starshot": "bin/starshot.ts",
-    "agent": "sh -c 'if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bin/starshot.ts agent \"$@\"; else varlock run -p .env.schema -- bin/starshot.ts agent \"$@\"; fi' --",
-    "list": "sh -c 'if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bin/starshot.ts list \"$@\"; else varlock run -p .env.schema -- bin/starshot.ts list \"$@\"; fi' --",
-    "sync": "sh -c 'if [ -f .varlock/profiles/starshot.env ]; then varlock run -p .env.schema -p .varlock/profiles/starshot.env -- bin/starshot.ts sync \"$@\"; else varlock run -p .env.schema -- bin/starshot.ts sync \"$@\"; fi' --",
+    "agent": "bin/starshot.ts agent",
+    "list": "bin/starshot.ts list",
+    "sync": "bin/starshot.ts sync",
     "typecheck": "tsc --noEmit",
     "release:homebrew": "scripts/build-homebrew-release.sh"
   },
