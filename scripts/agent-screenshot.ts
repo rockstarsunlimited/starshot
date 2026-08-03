@@ -22,8 +22,8 @@ interface AgentResult {
   url?: string;
   width: string;
   height: string;
-  previewMime: "image/jpeg";
-  mime: "image/jpeg";
+  previewMime: string;
+  mime: string;
   source: string;
 }
 
@@ -78,6 +78,11 @@ function run(command: string, commandArgs: string[]): string {
   return result.stdout ?? "";
 }
 
+function commandAvailable(command: string, commandArgs: string[]): boolean {
+  const result = spawnSync(command, commandArgs, { stdio: "ignore" });
+  return !result.error && result.status === 0;
+}
+
 function latestImage(dir: string): string {
   let latest: { file: string; mtimeMs: number } | undefined;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -93,7 +98,7 @@ function latestImage(dir: string): string {
   return latest.file;
 }
 
-function imageInfo(file: string): { width: string; height: string } {
+function sipsImageInfo(file: string): { width: string; height: string } {
   const output = run("sips", ["-g", "pixelWidth", "-g", "pixelHeight", file]);
   const width = output.match(/pixelWidth:\s*(\d+)/)?.[1] ?? "";
   const height = output.match(/pixelHeight:\s*(\d+)/)?.[1] ?? "";
@@ -101,6 +106,85 @@ function imageInfo(file: string): { width: string; height: string } {
     throw new Error(`Failed to read image dimensions for ${file}`);
   }
   return { width, height };
+}
+
+function imageMagickInfo(command: string, commandArgs: string[], file: string): { width: string; height: string } {
+  const output = run(command, [...commandArgs, "-format", "%w %h", file]).trim();
+  const [width = "", height = ""] = output.split(/\s+/, 2);
+  if (!/^\d+$/.test(width) || !/^\d+$/.test(height)) {
+    throw new Error(`Failed to read image dimensions for ${file}`);
+  }
+  return { width, height };
+}
+
+async function sourceImageInfo(file: string): Promise<{ width: string; height: string }> {
+  const bytes = new Uint8Array(await Bun.file(file).arrayBuffer());
+  const isPng = bytes.length >= 24 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a &&
+    bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52;
+  if (isPng) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16);
+    const height = view.getUint32(20);
+    if (width > 0 && height > 0) return { width: String(width), height: String(height) };
+  }
+
+  if (bytes.length >= 4 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 8 < bytes.length) {
+      if (bytes[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      const marker = bytes[offset + 1] ?? 0;
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+        offset += 2;
+        continue;
+      }
+      const length = ((bytes[offset + 2] ?? 0) << 8) | (bytes[offset + 3] ?? 0);
+      if (length < 2 || offset + 2 + length > bytes.length) break;
+      if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
+        const height = ((bytes[offset + 5] ?? 0) << 8) | (bytes[offset + 6] ?? 0);
+        const width = ((bytes[offset + 7] ?? 0) << 8) | (bytes[offset + 8] ?? 0);
+        if (width > 0 && height > 0) return { width: String(width), height: String(height) };
+        break;
+      }
+      offset += 2 + length;
+    }
+  }
+
+  if ([".png", ".jpg", ".jpeg"].includes(extname(file).toLowerCase())) {
+    throw new Error(`Failed to read image dimensions for ${file}`);
+  }
+  return { width: "", height: "" };
+}
+
+async function createPreview(
+  file: string,
+  preview: string,
+  maxWidth: string,
+  quality: string,
+): Promise<{ path: string; mime: string; width: string; height: string }> {
+  if (process.platform === "darwin" && commandAvailable("sips", ["--version"])) {
+    run("sips", ["-Z", maxWidth, "-s", "format", "jpeg", "-s", "formatOptions", quality, file, "--out", preview]);
+    spawnSync("xattr", ["-c", preview], { stdio: "ignore" });
+    return { path: preview, mime: "image/jpeg", ...sipsImageInfo(preview) };
+  }
+
+  if (commandAvailable("magick", ["-version"])) {
+    run("magick", [file, "-auto-orient", "-resize", `${maxWidth}x${maxWidth}>`, "-quality", quality, preview]);
+    return { path: preview, mime: "image/jpeg", ...imageMagickInfo("magick", ["identify"], preview) };
+  }
+
+  if (commandAvailable("convert", ["-version"]) && commandAvailable("identify", ["-version"])) {
+    run("convert", [file, "-auto-orient", "-resize", `${maxWidth}x${maxWidth}>`, "-quality", quality, preview]);
+    return { path: preview, mime: "image/jpeg", ...imageMagickInfo("identify", [], preview) };
+  }
+
+  console.error("No compatible image processor found; using the original image without resizing.");
+  return { path: file, mime: contentType(file), ...await sourceImageInfo(file) };
 }
 
 function contentType(file: string): string {
@@ -182,6 +266,7 @@ async function main(): Promise<void> {
   if (!source) throw new Error("Missing image file");
 
   const file = resolve(source);
+  accessSync(file, constants.R_OK);
   const maxWidth = validateInteger(
     "max width",
     argValue("--max-width", process.env["STARSHOT_AGENT_MAX_WIDTH"] || "1280"),
@@ -203,20 +288,16 @@ async function main(): Promise<void> {
 
   const stem = basename(file, extname(file));
   const preview = join(outputDir, `${stem}.agent.jpg`);
-  run("sips", ["-Z", maxWidth, "-s", "format", "jpeg", "-s", "formatOptions", quality, file, "--out", preview]);
-  // Extended attribute cleanup is best-effort; upload still works if xattr is unavailable.
-  spawnSync("xattr", ["-c", preview], { stdio: "ignore" });
-
-  const info = imageInfo(preview);
+  const prepared = await createPreview(file, preview, maxWidth, quality);
   // Requesting URL output implies an upload because there is no URL without one.
-  const url = hasArg("--upload") || format === "url" ? await upload(preview) : undefined;
+  const url = hasArg("--upload") || format === "url" ? await upload(prepared.path) : undefined;
   const result: AgentResult = {
-    previewPath: preview,
-    path: preview,
-    width: info.width,
-    height: info.height,
-    previewMime: "image/jpeg",
-    mime: "image/jpeg",
+    previewPath: prepared.path,
+    path: prepared.path,
+    width: prepared.width,
+    height: prepared.height,
+    previewMime: prepared.mime,
+    mime: prepared.mime,
     source: file,
   };
   if (url) result.url = url;
