@@ -49,6 +49,16 @@ starshot setup
 
 The installer uses `~/.local/lib/starshot` and links commands into `~/.local/bin` by default. Override these with `STARSHOT_INSTALL_DIR` and `STARSHOT_BIN_DIR`. Pin a release with `STARSHOT_VERSION=0.2.8`.
 
+### Prebuilt Windows release
+
+On Windows x86_64 with Bun installed, run in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/rockstarsunlimited/starshot/main/scripts/install-windows.ps1 | iex
+```
+
+The installer places Starshot under `%LOCALAPPDATA%\Programs\Starshot`, adds it to your user PATH, and includes the native uploader and prebuilt Worker. Open a new terminal, then run `starshot setup`.
+
 Run setup:
 
 ```sh

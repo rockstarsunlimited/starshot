@@ -58,7 +58,7 @@ if (command !== "deploy") {
   process.exit(1);
 }
 
-const prebuiltWorker = existsSync(resolve(root, ".starshot-prebuilt-worker")) &&
+const prebuiltWorker = existsSync(resolve(root, "starshot-prebuilt-worker.marker")) &&
   existsSync(resolve(root, "build/index.js"));
 const workerBuildCheck = prebuiltWorker ? { status: 0 } : spawnSync("worker-build", ["--version"], {
   cwd: root,

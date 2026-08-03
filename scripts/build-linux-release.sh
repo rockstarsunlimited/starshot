@@ -29,7 +29,7 @@ cp \
   "$PACKAGE/"
 cp "$ROOT/build/index.js" "$PACKAGE/build/index.js"
 cp "$ROOT/target/release/starshot" "$PACKAGE/bin/starshot-native"
-touch "$PACKAGE/.starshot-prebuilt-worker"
+touch "$PACKAGE/starshot-prebuilt-worker.marker"
 
 tar -C "$PACKAGE" -czf "$ARCHIVE" .
 echo "$ARCHIVE"

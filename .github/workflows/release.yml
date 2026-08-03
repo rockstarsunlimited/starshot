@@ -25,7 +25,47 @@ jobs:
       - run: cargo install --locked worker-build
       - run: scripts/build-linux-release.sh
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: |
+            build/linux-release/starshot-linux-x86_64.tar.gz
+            build/index.js
+
+  windows-x86_64:
+    needs: linux-x86_64
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release
+          path: build-artifact
+      - shell: pwsh
+        run: |
+          New-Item build -ItemType Directory -Force | Out-Null
+          Copy-Item build-artifact/index.js build/index.js
+          scripts/build-windows-release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: build/windows-release/starshot-windows-x86_64.zip
+
+  publish:
+    needs: [linux-x86_64, windows-x86_64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
-          files: build/linux-release/starshot-linux-x86_64.tar.gz
+          files: |
+            artifacts/linux-release/starshot-linux-x86_64.tar.gz
+            artifacts/windows-release/starshot-windows-x86_64.zip
           generate_release_notes: true

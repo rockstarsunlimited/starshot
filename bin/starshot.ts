@@ -63,7 +63,7 @@ if (command === "help" || command === "--help" || command === "-h") {
 }
 
 if (command === "upload-file") {
-  const installedNative = resolve(dirname(process.argv[1] ?? ""), "starshot-native");
+  const installedNative = resolve(dirname(process.argv[1] ?? ""), process.platform === "win32" ? "starshot-native.exe" : "starshot-native");
   const nativeCommand = process.env["STARSHOT_NATIVE_BIN"] ??
     ((await Bun.file(installedNative).exists()) ? installedNative : "cargo");
   const nativeArgs = nativeCommand === "cargo"
@@ -115,7 +115,10 @@ if (varlockCommands.some((varlockCommand) => varlockCommand === command) && proc
   process.exit(result.status ?? 1);
 }
 
-const result = spawnSync(resolve(root, script), commandArgs, {
+const scriptPath = resolve(root, script);
+const executable = script.endsWith(".ts") ? process.execPath : scriptPath;
+const executableArgs = script.endsWith(".ts") ? [scriptPath, ...commandArgs] : commandArgs;
+const result = spawnSync(executable, executableArgs, {
   cwd: root,
   env: {
     ...process.env,
