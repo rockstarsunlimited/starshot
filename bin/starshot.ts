@@ -106,6 +106,9 @@ if (command === "upload-file") {
     env: process.env,
     stdio: "inherit",
   });
+  if (result.error) {
+    console.error(`${nativeCommand} failed: ${result.error.message}`);
+  }
   process.exit(result.status ?? 1);
 }
 
