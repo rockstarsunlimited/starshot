@@ -299,6 +299,7 @@ function createR2Bucket(bucketName: string, wranglerProfile: string): void {
 
 function printNextSteps(
   secretMode: string,
+  tokenMode: string,
   endpointMode: string,
   customDomain: string,
   publicBaseUrl: string,
@@ -309,12 +310,16 @@ function printNextSteps(
     : "";
   console.log("");
   console.log("Next steps:");
-  console.log("1. Check local config: starshot config:check");
-  console.log("2. Deploy the Worker: starshot deploy");
+  console.log("1. Check local config: bun run starshot config:check");
+  console.log("2. Deploy the Worker: bun run starshot deploy");
   if (secretMode === "skip") {
-    console.log(
-      `3. Upload the locally stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | ${accountPrefix}bunx wrangler secret put AUTH_TOKEN`,
-    );
+    if (tokenMode === "reuse") {
+      console.log("3. Existing Worker AUTH_TOKEN was left unchanged; other configured machines remain valid.");
+    } else {
+      console.log(
+        `3. Upload the locally stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | ${accountPrefix}bunx wrangler secret put AUTH_TOKEN`,
+      );
+    }
   } else {
     console.log("3. AUTH_TOKEN was uploaded to Cloudflare during setup.");
   }
@@ -325,7 +330,7 @@ function printNextSteps(
   } else {
     console.log(`4. Add a Worker custom domain or route for ${publicBaseUrl} in Cloudflare.`);
   }
-  console.log("5. Test an upload: starshot upload-file ./screenshot.png");
+  console.log("5. Test an upload: bun run starshot upload-file ./screenshot.png");
   if (process.platform === "darwin") {
     console.log(installedFinderService
       ? "6. Finder Quick Action installed: right-click an image and choose Starshot Upload."
@@ -375,6 +380,18 @@ async function main(): Promise<void> {
   const existingBucketName = wranglerValue(/^bucket_name = "([^"]*)"$/m, "starshot-screenshots");
   const bucketName = argValue("--bucket") ??
     (bucketMode === "skip" ? existingBucketName : await prompt("R2 bucket name", existingBucketName));
+  const tokenMode = argValue("--token-mode") ??
+    await promptChoice(
+      "Uploader token: generate a new token or reuse an existing Worker token",
+      "generate",
+      ["generate", "reuse"] as const,
+    );
+  const existingToken = process.env["STARSHOT_AUTH_TOKEN"] ?? process.env["AUTH_TOKEN"];
+  if (tokenMode === "reuse" && !existingToken) {
+    console.error("Reusing an existing Worker requires STARSHOT_AUTH_TOKEN or AUTH_TOKEN in the environment.");
+    console.error("The Worker secret cannot be read back from Cloudflare; copy it securely from the original machine or secret manager.");
+    process.exit(1);
+  }
   const secretMode = hasArg("--skip-wrangler-secret")
     ? "skip"
     : argValue("--secret-mode") ??
@@ -440,7 +457,7 @@ async function main(): Promise<void> {
     !hasArg("--skip-finder-service") &&
     (hasArg("--install-finder-service") ||
       await promptBool("Install macOS Finder Quick Action for right-click uploads", true));
-  const token = randomBytes(32).toString("base64url");
+  const token = tokenMode === "reuse" ? existingToken! : randomBytes(32).toString("base64url");
 
   writeLocalWranglerConfig({ bucketName, publicBaseUrl, customDomain });
   writeProfile({
@@ -466,9 +483,13 @@ async function main(): Promise<void> {
     putWranglerSecret(token, wranglerProfile);
   } else {
     console.log("Skipping Worker secret upload.");
-    console.log(
-      `After the Worker exists, upload the same local token with: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | ${cloudflareAccountId ? `CLOUDFLARE_ACCOUNT_ID=${JSON.stringify(cloudflareAccountId)} ` : ""}bunx wrangler secret put AUTH_TOKEN`,
-    );
+    if (tokenMode === "reuse") {
+      console.log("The existing Worker AUTH_TOKEN remains valid for this and previously configured machines.");
+    } else {
+      console.log(
+        `After the Worker exists, upload the same local token with: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | ${cloudflareAccountId ? `CLOUDFLARE_ACCOUNT_ID=${JSON.stringify(cloudflareAccountId)} ` : ""}bunx wrangler secret put AUTH_TOKEN`,
+      );
+    }
   }
 
   if (installFinderService) {
@@ -480,7 +501,7 @@ async function main(): Promise<void> {
 
   console.log("Starshot setup complete.");
   console.log(`Profile: ${profilePath}`);
-  printNextSteps(secretMode, endpointMode, customDomain, publicBaseUrl, installFinderService);
+  printNextSteps(secretMode, tokenMode, endpointMode, customDomain, publicBaseUrl, installFinderService);
 }
 
 try {

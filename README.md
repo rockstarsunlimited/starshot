@@ -41,7 +41,17 @@ Run setup:
 bun run setup
 ```
 
-Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, and generates one upload token. On macOS it stores the token through Varlock/macOS Keychain and writes configuration under `~/Library/Application Support/Starshot`. On Linux it writes configuration under `${XDG_CONFIG_HOME:-$HOME/.config}/starshot`; the profile includes the token and is restricted to mode `0600`. Worker deployment settings are written alongside the profile.
+Setup asks whether to create a new R2 bucket or use an existing one, whether public links should use a custom domain or the `workers.dev` URL, and whether to generate or reuse an upload token. On macOS it stores the token through Varlock/macOS Keychain and writes configuration under `~/Library/Application Support/Starshot`. On Linux it writes configuration under `${XDG_CONFIG_HOME:-$HOME/.config}/starshot`; the profile includes the token and is restricted to mode `0600`. Worker deployment settings are written alongside the profile.
+
+When connecting another machine to an existing Worker, reuse its existing upload token so the first machine keeps working. Cloudflare does not allow Worker secrets to be read back, so obtain the token from the original machine or your secret manager, then run:
+
+```sh
+read -rsp "Existing Starshot token: " STARSHOT_AUTH_TOKEN; export STARSHOT_AUTH_TOKEN; echo
+bun run setup --token-mode reuse --secret-mode skip
+unset STARSHOT_AUTH_TOKEN
+```
+
+Choosing `generate` and uploading the new secret replaces the Worker's single `AUTH_TOKEN`, invalidating clients that still use the old token.
 
 `PUBLIC_BASE_URL` controls the URLs Starshot prints. If you choose `workers-dev`, paste the production Worker URL, for example `https://starshot.example.workers.dev`. If you choose `custom-domain`, setup writes a `[[routes]]` Custom Domain entry to the persistent Worker config; `starshot deploy` will attach that domain. Configuration stays outside both the source checkout and Homebrew Cellar. You can also add a domain in the Cloudflare dashboard under Workers & Pages > your Worker > Domains.
 
@@ -67,7 +77,7 @@ Setup configures explicit file uploads and agent previews. It does not install a
 
 R2 keys are split by prefix: `humans/...` for normal screenshot uploads and `agents/...` for agent/headless uploads. Set bucket lifecycle rules in Cloudflare for retention, for example deleting `agents/` after fewer days than `humans/`.
 
-Useful setup flags: `--wrangler-profile <name>`, `--cloudflare-account-id <id>`, `--bucket-mode create|existing|skip`, `--secret-mode now|skip`, `--endpoint-mode custom-domain|workers-dev`, `--custom-domain`, `--custom-domain <hostname>`, `--no-custom-domain`, `--agent-max-width 1280`, `--agent-quality 60`, `--install-finder-service`, `--skip-finder-service`.
+Useful setup flags: `--wrangler-profile <name>`, `--cloudflare-account-id <id>`, `--bucket-mode create|existing|skip`, `--token-mode generate|reuse`, `--secret-mode now|skip`, `--endpoint-mode custom-domain|workers-dev`, `--custom-domain`, `--custom-domain <hostname>`, `--no-custom-domain`, `--agent-max-width 1280`, `--agent-quality 60`, `--install-finder-service`, `--skip-finder-service`.
 
 ```sh
 starshot config:check
