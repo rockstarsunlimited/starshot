@@ -66,6 +66,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/linux-release/starshot-linux-x86_64.tar.gz
+            artifacts/linux-release/linux-release/starshot-linux-x86_64.tar.gz
             artifacts/windows-release/starshot-windows-x86_64.zip
           generate_release_notes: true
