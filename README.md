@@ -61,11 +61,13 @@ bun run setup --bucket-mode existing --bucket starshots --secret-mode now \
   --public-base-url https://starshots.example.com
 ```
 
+Before changing Cloudflare resources, setup runs `wrangler whoami`. On a headless machine, set `CLOUDFLARE_API_TOKEN` in the environment. If that credential can access multiple Cloudflare accounts, select the target with `--cloudflare-account-id <id>`. Setup verifies and saves the account ID (not the Cloudflare API token) and reuses it for later deploys. Different projects can use different API tokens and account IDs by setting these environment variables per shell, service, or CI job.
+
 Setup configures explicit file uploads and agent previews. It does not install an OS-level screenshot watcher and does not change screenshot settings for macOS, Windows, or Linux. On macOS, setup offers to install a Finder Quick Action for right-click uploads; this is enabled by default and can be skipped.
 
 R2 keys are split by prefix: `humans/...` for normal screenshot uploads and `agents/...` for agent/headless uploads. Set bucket lifecycle rules in Cloudflare for retention, for example deleting `agents/` after fewer days than `humans/`.
 
-Useful setup flags: `--bucket-mode create|existing|skip`, `--secret-mode now|skip`, `--endpoint-mode custom-domain|workers-dev`, `--custom-domain`, `--custom-domain <hostname>`, `--no-custom-domain`, `--agent-max-width 1280`, `--agent-quality 60`, `--install-finder-service`, `--skip-finder-service`.
+Useful setup flags: `--cloudflare-account-id <id>`, `--bucket-mode create|existing|skip`, `--secret-mode now|skip`, `--endpoint-mode custom-domain|workers-dev`, `--custom-domain`, `--custom-domain <hostname>`, `--no-custom-domain`, `--agent-max-width 1280`, `--agent-quality 60`, `--install-finder-service`, `--skip-finder-service`.
 
 ```sh
 starshot config:check

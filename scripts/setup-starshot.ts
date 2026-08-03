@@ -40,6 +40,7 @@ interface ProfileConfig {
   agentMaxWidth: string;
   agentQuality: string;
   authToken: string | undefined;
+  cloudflareAccountId: string;
 }
 
 function argValue(name: string): string | undefined {
@@ -111,6 +112,21 @@ function run(command: string, args: string[], options: RunOptions = {}): { statu
   });
 }
 
+function checkWranglerAuth(cloudflareAccountId = ""): void {
+  console.log("");
+  console.log(`Checking Cloudflare authentication${cloudflareAccountId ? ` for account \"${cloudflareAccountId}\"` : ""}...`);
+  const whoamiArgs = ["wrangler", "whoami"];
+  if (cloudflareAccountId) whoamiArgs.push("--account", cloudflareAccountId);
+  const result = run("bunx", whoamiArgs);
+  if (result.status === 0) return;
+
+  console.error("");
+  console.error("Wrangler could not authenticate with Cloudflare.");
+  console.error("On a headless machine, export CLOUDFLARE_API_TOKEN and rerun setup.");
+  console.error("If the credential has access to multiple accounts, also pass `--cloudflare-account-id <id>`. ");
+  process.exit(result.status ?? 1);
+}
+
 function hostnameFromUrl(value: string): string {
   try {
     return new URL(value).hostname;
@@ -161,6 +177,7 @@ function writeProfile({
   agentMaxWidth,
   agentQuality,
   authToken,
+  cloudflareAccountId,
 }: ProfileConfig): void {
   mkdirSync(dirname(profilePath), { recursive: true });
   const lines = [
@@ -170,6 +187,7 @@ function writeProfile({
     `STARSHOT_AGENT_QUALITY=${envQuote(agentQuality)}`,
   ];
   if (authToken) lines.push(`AUTH_TOKEN=${envQuote(authToken)}`);
+  if (cloudflareAccountId) lines.push(`CLOUDFLARE_ACCOUNT_ID=${envQuote(cloudflareAccountId)}`);
 
   if (dryRun) {
     console.log(`[dry-run] write ${profilePath}`);
@@ -267,13 +285,16 @@ function printNextSteps(
   publicBaseUrl: string,
   installedFinderService: boolean,
 ): void {
+  const accountPrefix = process.env["CLOUDFLARE_ACCOUNT_ID"]
+    ? `CLOUDFLARE_ACCOUNT_ID=${JSON.stringify(process.env["CLOUDFLARE_ACCOUNT_ID"])} `
+    : "";
   console.log("");
   console.log("Next steps:");
   console.log("1. Check local config: starshot config:check");
   console.log("2. Deploy the Worker: starshot deploy");
   if (secretMode === "skip") {
     console.log(
-      `3. Upload the locally stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
+      `3. Upload the locally stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | ${accountPrefix}bunx wrangler secret put AUTH_TOKEN`,
     );
   } else {
     console.log("3. AUTH_TOKEN was uploaded to Cloudflare during setup.");
@@ -299,6 +320,13 @@ async function main(): Promise<void> {
     console.error("wrangler.toml not found. Run setup from the Starshot project root.");
     process.exit(1);
   }
+
+  checkWranglerAuth();
+  const cloudflareAccountId = argValue("--cloudflare-account-id") ??
+    process.env["CLOUDFLARE_ACCOUNT_ID"] ??
+    await prompt("Cloudflare account ID (leave blank if whoami showed only one account)", "");
+  if (cloudflareAccountId) process.env["CLOUDFLARE_ACCOUNT_ID"] = cloudflareAccountId;
+  if (cloudflareAccountId) checkWranglerAuth(cloudflareAccountId);
 
   const bucketMode = hasArg("--skip-bucket")
     ? "skip"
@@ -385,6 +413,7 @@ async function main(): Promise<void> {
     agentMaxWidth,
     agentQuality,
     authToken: process.platform === "darwin" ? undefined : token,
+    cloudflareAccountId,
   });
   storeLocalToken(token);
 
@@ -401,7 +430,7 @@ async function main(): Promise<void> {
   } else {
     console.log("Skipping Worker secret upload.");
     console.log(
-      `After the Worker exists, upload the same local token with: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | bunx wrangler secret put AUTH_TOKEN`,
+      `After the Worker exists, upload the same local token with: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | ${cloudflareAccountId ? `CLOUDFLARE_ACCOUNT_ID=${JSON.stringify(cloudflareAccountId)} ` : ""}bunx wrangler secret put AUTH_TOKEN`,
     );
   }
 

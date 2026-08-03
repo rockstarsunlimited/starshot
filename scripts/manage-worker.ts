@@ -26,6 +26,11 @@ if (!existsSync(profilePath)) {
 
 const sourceConfig = readFileSync(configPath, "utf8");
 const sourceProfile = readFileSync(profilePath, "utf8");
+function profileValue(name: string): string | undefined {
+  const match = sourceProfile.match(new RegExp(`^${name}=\"((?:\\\\.|[^\"])*)\"$`, "m"));
+  return match?.[1]?.replaceAll('\\"', '"').replaceAll("\\\\", "\\");
+}
+const cloudflareAccountId = process.env["CLOUDFLARE_ACCOUNT_ID"] ?? profileValue("CLOUDFLARE_ACCOUNT_ID");
 const missingConfigFields = [
   ["Worker name", /^name = "[^"]+"$/m],
   ["Worker entry point", /^main = "[^"]+"$/m],
@@ -66,7 +71,7 @@ try {
   if (process.env["STARSHOT_DEPLOY_DRY_RUN"] === "1") deployArgs.push("--dry-run");
   const result = spawnSync("bunx", deployArgs, {
     cwd: root,
-    env: process.env,
+    env: { ...process.env, ...(cloudflareAccountId ? { CLOUDFLARE_ACCOUNT_ID: cloudflareAccountId } : {}) },
     stdio: "inherit",
   });
   process.exitCode = result.status ?? 1;
