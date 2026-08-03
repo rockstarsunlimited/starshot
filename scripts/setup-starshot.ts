@@ -40,6 +40,7 @@ interface ProfileConfig {
   agentMaxWidth: string;
   agentQuality: string;
   authToken: string | undefined;
+  wranglerProfile: string;
   cloudflareAccountId: string;
 }
 
@@ -112,10 +113,25 @@ function run(command: string, args: string[], options: RunOptions = {}): { statu
   });
 }
 
-function checkWranglerAuth(cloudflareAccountId = ""): void {
+function wranglerArgs(args: string[], wranglerProfile: string): string[] {
+  return wranglerProfile ? ["wrangler", ...args, "--profile", wranglerProfile] : ["wrangler", ...args];
+}
+
+function supportsWranglerProfiles(): boolean {
+  if (dryRun) return true;
+  const result = spawnSync("bunx", ["wrangler", "whoami", "--help"], {
+    cwd: root,
+    env: process.env,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  return result.status === 0 && result.stdout.includes("--profile");
+}
+
+function checkWranglerAuth(wranglerProfile: string, cloudflareAccountId = ""): void {
   console.log("");
   console.log(`Checking Cloudflare authentication${cloudflareAccountId ? ` for account \"${cloudflareAccountId}\"` : ""}...`);
-  const whoamiArgs = ["wrangler", "whoami"];
+  const whoamiArgs = wranglerArgs(["whoami"], wranglerProfile);
   if (cloudflareAccountId) whoamiArgs.push("--account", cloudflareAccountId);
   const result = run("bunx", whoamiArgs);
   if (result.status === 0) return;
@@ -123,6 +139,7 @@ function checkWranglerAuth(cloudflareAccountId = ""): void {
   console.error("");
   console.error("Wrangler could not authenticate with Cloudflare.");
   console.error("On a headless machine, export CLOUDFLARE_API_TOKEN and rerun setup.");
+  console.error("For a named login, create it with `bunx wrangler auth create <name>`. ");
   console.error("If the credential has access to multiple accounts, also pass `--cloudflare-account-id <id>`. ");
   process.exit(result.status ?? 1);
 }
@@ -177,6 +194,7 @@ function writeProfile({
   agentMaxWidth,
   agentQuality,
   authToken,
+  wranglerProfile,
   cloudflareAccountId,
 }: ProfileConfig): void {
   mkdirSync(dirname(profilePath), { recursive: true });
@@ -187,6 +205,7 @@ function writeProfile({
     `STARSHOT_AGENT_QUALITY=${envQuote(agentQuality)}`,
   ];
   if (authToken) lines.push(`AUTH_TOKEN=${envQuote(authToken)}`);
+  if (wranglerProfile) lines.push(`STARSHOT_WRANGLER_PROFILE=${envQuote(wranglerProfile)}`);
   if (cloudflareAccountId) lines.push(`CLOUDFLARE_ACCOUNT_ID=${envQuote(cloudflareAccountId)}`);
 
   if (dryRun) {
@@ -258,8 +277,8 @@ function storeFinderTokenInKeychain(token: string): void {
   }
 }
 
-function putWranglerSecret(token: string): void {
-  const result = run("bunx", ["wrangler", "secret", "put", "AUTH_TOKEN"], {
+function putWranglerSecret(token: string, wranglerProfile: string): void {
+  const result = run("bunx", wranglerArgs(["secret", "put", "AUTH_TOKEN"], wranglerProfile), {
     input: `${token}\n`,
   });
 
@@ -269,8 +288,8 @@ function putWranglerSecret(token: string): void {
   }
 }
 
-function createR2Bucket(bucketName: string): void {
-  const bucketResult = run("bunx", ["wrangler", "r2", "bucket", "create", bucketName]);
+function createR2Bucket(bucketName: string, wranglerProfile: string): void {
+  const bucketResult = run("bunx", wranglerArgs(["r2", "bucket", "create", bucketName], wranglerProfile));
   if (bucketResult.status !== 0) {
     console.error(`Failed to create R2 bucket "${bucketName}".`);
     console.error("If it already exists, rerun setup and choose bucket mode \"existing\".");
@@ -321,12 +340,29 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  checkWranglerAuth();
+  const profileSupport = supportsWranglerProfiles();
+  const wranglerProfileArg = argValue("--wrangler-profile");
+  const requestedWranglerProfile = wranglerProfileArg ?? "";
+  if (requestedWranglerProfile && !profileSupport) {
+    console.error("This Wrangler version does not support auth profiles. Upgrade Wrangler or use CLOUDFLARE_API_TOKEN.");
+    process.exit(1);
+  }
+  if (profileSupport && !hasArg("--wrangler-profile") && !process.argv.some((arg) => arg.startsWith("--wrangler-profile="))) {
+    console.log("");
+    console.log("Available Wrangler authentication profiles:");
+    run("bunx", ["wrangler", "auth", "list"]);
+  }
+  const wranglerProfile = wranglerProfileArg !== undefined
+    ? wranglerProfileArg
+    : profileSupport
+      ? await prompt("Wrangler auth profile (leave blank for active/default)", "")
+      : "";
+  checkWranglerAuth(wranglerProfile);
   const cloudflareAccountId = argValue("--cloudflare-account-id") ??
     process.env["CLOUDFLARE_ACCOUNT_ID"] ??
     await prompt("Cloudflare account ID (leave blank if whoami showed only one account)", "");
   if (cloudflareAccountId) process.env["CLOUDFLARE_ACCOUNT_ID"] = cloudflareAccountId;
-  if (cloudflareAccountId) checkWranglerAuth(cloudflareAccountId);
+  if (cloudflareAccountId) checkWranglerAuth(wranglerProfile, cloudflareAccountId);
 
   const bucketMode = hasArg("--skip-bucket")
     ? "skip"
@@ -413,12 +449,13 @@ async function main(): Promise<void> {
     agentMaxWidth,
     agentQuality,
     authToken: process.platform === "darwin" ? undefined : token,
+    wranglerProfile,
     cloudflareAccountId,
   });
   storeLocalToken(token);
 
   if (bucketMode === "create") {
-    createR2Bucket(bucketName);
+    createR2Bucket(bucketName, wranglerProfile);
   } else if (bucketMode === "existing") {
     console.log(`Using existing R2 bucket "${bucketName}".`);
   } else {
@@ -426,7 +463,7 @@ async function main(): Promise<void> {
   }
 
   if (secretMode === "now") {
-    putWranglerSecret(token);
+    putWranglerSecret(token, wranglerProfile);
   } else {
     console.log("Skipping Worker secret upload.");
     console.log(

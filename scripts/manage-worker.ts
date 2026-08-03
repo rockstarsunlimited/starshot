@@ -31,6 +31,7 @@ function profileValue(name: string): string | undefined {
   return match?.[1]?.replaceAll('\\"', '"').replaceAll("\\\\", "\\");
 }
 const cloudflareAccountId = process.env["CLOUDFLARE_ACCOUNT_ID"] ?? profileValue("CLOUDFLARE_ACCOUNT_ID");
+const wranglerProfile = process.env["STARSHOT_WRANGLER_PROFILE"] ?? profileValue("STARSHOT_WRANGLER_PROFILE") ?? "";
 const missingConfigFields = [
   ["Worker name", /^name = "[^"]+"$/m],
   ["Worker entry point", /^main = "[^"]+"$/m],
@@ -68,6 +69,7 @@ writeFileSync(runtimeConfig, config);
 
 try {
   const deployArgs = ["wrangler", "deploy", "-c", runtimeConfig];
+  if (wranglerProfile) deployArgs.push("--profile", wranglerProfile);
   if (process.env["STARSHOT_DEPLOY_DRY_RUN"] === "1") deployArgs.push("--dry-run");
   const result = spawnSync("bunx", deployArgs, {
     cwd: root,
