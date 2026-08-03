@@ -264,6 +264,17 @@ function storeLocalToken(token: string): void {
   }
 }
 
+function resolveStoredToken(): string | undefined {
+  if (!existsSync(profilePath) || dryRun) return undefined;
+  const result = spawnSync(
+    "bunx",
+    ["varlock", "printenv", "-p", resolve(root, ".env.schema"), "-p", profilePath, "AUTH_TOKEN"],
+    { cwd: root, env: process.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  );
+  const token = result.status === 0 ? result.stdout.trim() : "";
+  return token || undefined;
+}
+
 function printWorkerBuildStatus(): void {
   if (dryRun) return;
   if (existsSync(resolve(root, "starshot-prebuilt-worker.marker")) && existsSync(resolve(root, "build/index.js"))) return;
@@ -404,16 +415,32 @@ async function main(): Promise<void> {
   const existingBucketName = wranglerValue(/^bucket_name = "([^"]*)"$/m, "starshot-screenshots");
   const bucketName = argValue("--bucket") ??
     (bucketMode === "skip" ? existingBucketName : await prompt("R2 bucket name", existingBucketName));
+  if (!argValue("--token-mode")) {
+    console.log("");
+    console.log("Uploader token choice:");
+    console.log("- reuse: use the Worker's existing AUTH_TOKEN so other machines keep working");
+    console.log("- generate: create a replacement AUTH_TOKEN; uploading it invalidates existing machines");
+  }
   const tokenMode = argValue("--token-mode") ??
     await promptChoice(
-      "Uploader token: generate a new token or reuse an existing Worker token",
-      "generate",
+      "Uploader token mode: generate or reuse",
+      bucketMode === "existing" ? "reuse" : "generate",
       ["generate", "reuse"] as const,
     );
-  const existingToken = process.env["STARSHOT_AUTH_TOKEN"] ?? process.env["AUTH_TOKEN"];
+  const environmentToken = process.env["STARSHOT_AUTH_TOKEN"] ?? process.env["AUTH_TOKEN"];
+  const storedToken = tokenMode === "reuse" ? resolveStoredToken() : undefined;
+  const existingToken = environmentToken ?? storedToken;
+  if (storedToken && !environmentToken) {
+    console.log(`Reusing AUTH_TOKEN from the existing local profile: ${profilePath}`);
+  }
   if (tokenMode === "reuse" && !existingToken) {
-    console.error("Reusing an existing Worker requires STARSHOT_AUTH_TOKEN or AUTH_TOKEN in the environment.");
-    console.error("The Worker secret cannot be read back from Cloudflare; copy it securely from the original machine or secret manager.");
+    console.error("");
+    console.error("Reuse selected, but no existing AUTH_TOKEN was found on this machine.");
+    console.error("Cloudflare cannot reveal a Worker secret. Copy the token securely from the original machine or secret manager.");
+    console.error("On this machine, enter it without showing it on screen, then rerun setup:");
+    console.error('  read -rsp "Existing Starshot token: " AUTH_TOKEN; export AUTH_TOKEN; echo');
+    console.error("  bun run starshot setup --token-mode reuse");
+    console.error("  unset AUTH_TOKEN");
     process.exit(1);
   }
   const secretMode = hasArg("--skip-wrangler-secret")

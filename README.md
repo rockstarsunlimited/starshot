@@ -77,6 +77,8 @@ unset STARSHOT_AUTH_TOKEN
 
 Choosing `generate` and uploading the new secret replaces the Worker's single `AUTH_TOKEN`, invalidating clients that still use the old token.
 
+When `reuse` is selected, setup first checks `STARSHOT_AUTH_TOKEN`/`AUTH_TOKEN`, then tries the existing local Starshot profile. A new machine still needs the token transferred securely from the original machine or a secret manager because Cloudflare Worker secrets cannot be read back.
+
 `PUBLIC_BASE_URL` controls the URLs Starshot prints. If you choose `workers-dev`, paste the production Worker URL, for example `https://starshot.example.workers.dev`. If you choose `custom-domain`, setup writes a `[[routes]]` Custom Domain entry to the persistent Worker config; `starshot deploy` will attach that domain. Configuration stays outside both the source checkout and Homebrew Cellar. You can also add a domain in the Cloudflare dashboard under Workers & Pages > your Worker > Domains.
 
 If you choose `Worker secret setup: skip`, deploy or create the Worker first, then upload the same token later with:
