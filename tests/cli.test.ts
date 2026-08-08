@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -12,12 +12,13 @@ function temporaryHome(): string {
 }
 afterEach(() => temporaryDirectories.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true })));
 
-function run(args: string[], env: Record<string, string> = {}): { stdout: string; stderr: string; exitCode: number } {
+function run(args: string[], env: Record<string, string> = {}, input?: string): { stdout: string; stderr: string; exitCode: number } {
   const result = Bun.spawnSync([process.execPath, resolve(root, "bin/starshot.ts"), ...args], {
     cwd: root,
     env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",
+    stdin: input === undefined ? "ignore" : Buffer.from(input),
   });
   return { stdout: result.stdout.toString(), stderr: result.stderr.toString(), exitCode: result.exitCode };
 }
@@ -38,7 +39,7 @@ describe("CLI discovery", () => {
   });
 
   test("prints the installed version", () => {
-    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.0");
+    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.1");
   });
 
   test("rejects Finder commands outside macOS", () => {
@@ -71,6 +72,32 @@ describe("configuration UX", () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("Conflicting legacy Starshot files");
     expect(result.stderr).toContain("starshot config migrate");
+  });
+
+  test("migration picker resolves conflicting profiles without shell quoting", () => {
+    const home = temporaryHome();
+    mkdirSync(join(home, ".config/starshot"), { recursive: true });
+    mkdirSync(join(home, "Library/Application Support/Starshot"), { recursive: true });
+    writeFileSync(join(home, ".config/starshot/starshot.env"), "linux");
+    writeFileSync(join(home, "Library/Application Support/Starshot/starshot.env"), "macos");
+    const result = run(["config", "migrate"], { HOME: home }, "2\n");
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("Choose the Starshot data to keep");
+    expect(result.stdout).toContain("Moved");
+    expect(readFileSync(join(home, ".starshot/starshot.env"), "utf8")).toBe("macos");
+  });
+
+  test("reconstructs an unquoted path split after --from", () => {
+    const home = temporaryHome();
+    mkdirSync(join(home, ".config/starshot"), { recursive: true });
+    mkdirSync(join(home, "Library/Application Support/Starshot"), { recursive: true });
+    writeFileSync(join(home, ".config/starshot/starshot.env"), "linux");
+    writeFileSync(join(home, "Library/Application Support/Starshot/starshot.env"), "macos");
+    const result = run([
+      "config", "migrate", "--from", join(home, "Library/Application"), "Support/Starshot",
+    ], { HOME: home });
+    expect(result.exitCode).toBe(0);
+    expect(readFileSync(join(home, ".starshot/starshot.env"), "utf8")).toBe("macos");
   });
 
   test("shows configuration with credentials redacted", () => {

@@ -15,15 +15,10 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 1
 fi
 
+missing_imagemagick=0
 if ! magick -version >/dev/null 2>&1 &&
   { ! convert -version >/dev/null 2>&1 || ! identify -version >/dev/null 2>&1; }; then
-  echo ""
-  echo "Optional: install ImageMagick to resize agent previews:"
-  echo "  Debian/Ubuntu: sudo apt-get install imagemagick"
-  echo "  Fedora/RHEL:   sudo dnf install ImageMagick"
-  echo "  Alpine:        sudo apk add imagemagick"
-  echo "  Arch:          sudo pacman -S imagemagick"
-  echo "Without it, Starshot will use original images for agent previews."
+  missing_imagemagick=1
 fi
 
 version="${STARSHOT_VERSION:-latest}"
@@ -56,6 +51,9 @@ ln -sf "$install_root/bin/starshot-native" "$bin_dir/starshot-native"
 
 echo "Installed Starshot to $install_root"
 echo "Command: $launcher"
+if [ "$missing_imagemagick" = "1" ]; then
+  echo "Optional: ImageMagick was not found; agent previews will use original images."
+fi
 case ":$PATH:" in
   *":$bin_dir:"*) ;;
   *) echo "Add $bin_dir to PATH, then run: starshot setup" ;;

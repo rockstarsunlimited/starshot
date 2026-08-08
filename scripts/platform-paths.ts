@@ -93,7 +93,7 @@ export function migrateLegacyStarshotHome(options: PathContext = {}, selectedSou
       if (previous && !previous.contents.equals(contents)) {
         throw new Error(
           `Conflicting legacy Starshot files were found:\n  ${join(previous.source, path)}\n  ${join(source, path)}\n` +
-          `Nothing was moved. Choose one with: starshot config migrate --from <legacy-directory>`,
+          "Nothing was moved. Run `starshot config migrate` and choose the data to keep.",
         );
       }
       seen.set(path, { source, contents });
