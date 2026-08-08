@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { clipboardCandidates } from "./clipboard";
+import { clipboardEnvironment } from "./clipboard";
 import { legacyStarshotDirs, starshotConfigDir } from "./platform-paths";
 
 const offline = process.argv.includes("--offline");
@@ -56,8 +56,16 @@ for (const key of ["STARSHOT_UPLOAD_URL", "AUTH_TOKEN", "STARSHOT_PROJECT_ID"]) 
 }
 const old = legacyStarshotDirs().filter(existsSync);
 optional(old.length === 0, "Legacy directories", old.length ? `left untouched: ${old.join(", ")}` : "none");
-const clipboard = clipboardCandidates().find(({ command, args }) => available(command, args.length ? args : ["--help"]));
-optional(Boolean(clipboard), "Clipboard", clipboard?.command ?? "optional: install wl-clipboard, xclip, or xsel");
+const clipboardEnv = clipboardEnvironment();
+const clipboard = clipboardEnv.candidates.find(({ command }) => available(command, ["--help"]));
+const installedLinuxClipboard = process.platform === "linux"
+  ? ["wl-copy", "xclip", "xsel"].find((command) => available(command, ["--help"]))
+  : undefined;
+const clipboardDetail = clipboard?.command
+  ?? (installedLinuxClipboard && clipboardEnv.session === "none"
+    ? `${installedLinuxClipboard} installed; no Wayland or X11 clipboard session detected`
+    : "optional: install wl-clipboard, xclip, or xsel");
+optional(Boolean(clipboard), "Clipboard", clipboardDetail);
 const processor = process.platform === "darwin" ? available("sips", ["--version"]) : available("magick") || available("convert");
 optional(processor, "Image previews", processor ? "processor available" : "optional processor missing; originals will be used");
 const failedQueue = join(directory, "queue/failed");

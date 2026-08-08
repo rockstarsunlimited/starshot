@@ -39,7 +39,7 @@ describe("CLI discovery", () => {
   });
 
   test("prints the installed version", () => {
-    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.2");
+    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.3");
   });
 
   test("rejects Finder commands outside macOS", () => {

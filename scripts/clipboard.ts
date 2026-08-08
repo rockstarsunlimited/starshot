@@ -5,6 +5,22 @@ export interface ClipboardCommand {
   args: string[];
 }
 
+export interface ClipboardEnvironment {
+  candidates: ClipboardCommand[];
+  session: "wayland" | "x11" | "none";
+}
+
+export function clipboardEnvironment(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): ClipboardEnvironment {
+  const candidates = clipboardCandidates(platform, env);
+  if (platform !== "linux") return { candidates, session: "none" };
+  if (env["WAYLAND_DISPLAY"]) return { candidates, session: "wayland" };
+  if (env["DISPLAY"]) return { candidates, session: "x11" };
+  return { candidates, session: "none" };
+}
+
 export function clipboardCandidates(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
