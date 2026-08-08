@@ -13,6 +13,7 @@ import { stdin as input, stdout as output } from "node:process";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { starshotConfigDir } from "./platform-paths";
+import { normalizeCustomDomain, normalizePublicBaseUrl, type EndpointMode } from "./endpoint-config";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const profilePath =
@@ -87,16 +88,15 @@ async function promptBool(question: string, fallback: boolean): Promise<boolean>
   }
 }
 
-async function promptUrl(question: string, fallback: string): Promise<string> {
+async function promptPublicEndpoint(question: string, fallback: string, mode: EndpointMode): Promise<string> {
   while (true) {
     const value = await prompt(question, fallback);
     try {
-      const url = new URL(value);
-      if (["http:", "https:"].includes(url.protocol) && url.hostname && !url.hostname.includes("your-")) return value;
-    } catch {
-      // Retry with a focused message below.
+      return normalizePublicBaseUrl(value, mode);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      console.error(mode === "custom-domain" ? "Enter a hostname or complete URL." : "Enter a complete http:// or https:// URL.");
     }
-    console.error("Enter a complete http:// or https:// URL.");
   }
 }
 
@@ -244,17 +244,6 @@ function checkWranglerAuth(wranglerProfile: string, cloudflareAccountId = ""): v
   console.error("For a named login, create it with `bunx wrangler auth create <name>`. ");
   console.error("If the credential has access to multiple accounts, also pass `--cloudflare-account-id <id>`. ");
   process.exit(result.status ?? 1);
-}
-
-function hostnameFromUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.hostname.includes("your-")) throw new Error();
-    return url.hostname;
-  } catch {
-    console.error(`Invalid Public base URL: ${value}`);
-    process.exit(1);
-  }
 }
 
 function wranglerValue(pattern: RegExp, fallback: string): string {
@@ -542,30 +531,31 @@ async function main(): Promise<void> {
       ? "https://your-worker.your-subdomain.workers.dev"
       : "https://your-domain.example",
   ) : "";
-  const publicBaseUrl =
-    argValue("--public-base-url") ??
-    (await promptUrl(
-      endpointMode === "workers-dev" ? "workers.dev URL" : "Custom domain URL",
-      existingPublicBaseUrl,
-    ));
-  const inferredCustomDomain = hostnameFromUrl(publicBaseUrl);
   const explicitCustomDomain = argValue("--custom-domain");
-  const shouldPromptForCustomDomainRoute =
-    endpointMode === "custom-domain" &&
-    !explicitCustomDomain &&
-    !hasArg("--custom-domain") &&
-    !argValue("--endpoint-mode") &&
-    !argValue("--public-base-url");
+  const rawPublicBaseUrl = argValue("--public-base-url") ??
+    (endpointMode === "custom-domain" ? explicitCustomDomain : undefined);
+  let publicBaseUrl: string;
+  try {
+    publicBaseUrl = rawPublicBaseUrl
+      ? normalizePublicBaseUrl(rawPublicBaseUrl, endpointMode as EndpointMode)
+      : await promptPublicEndpoint(
+        endpointMode === "workers-dev" ? "workers.dev URL" : "Custom domain, for example starshots.example.com",
+        existingPublicBaseUrl,
+        endpointMode as EndpointMode,
+      );
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  const inferredCustomDomain = new URL(publicBaseUrl).hostname;
+  if (explicitCustomDomain && normalizeCustomDomain(explicitCustomDomain) !== inferredCustomDomain) {
+    console.error(`Custom domain ${normalizeCustomDomain(explicitCustomDomain)} does not match public URL ${publicBaseUrl}.`);
+    console.error("Provide one domain with `--custom-domain`, or make both endpoint flags refer to the same hostname.");
+    process.exit(1);
+  }
   const customDomain = endpointMode === "workers-dev" || hasArg("--no-custom-domain")
     ? ""
-    : explicitCustomDomain ??
-      (shouldPromptForCustomDomainRoute &&
-      !(await promptBool(
-        `Add ${inferredCustomDomain} as a Worker custom domain route in local Wrangler config`,
-        true,
-      ))
-        ? ""
-        : inferredCustomDomain);
+    : explicitCustomDomain ? normalizeCustomDomain(explicitCustomDomain) : inferredCustomDomain;
   const uploadUrl =
     argValue("--upload-url") ?? `${publicBaseUrl.replace(/\/$/, "")}/upload`;
   const agentMaxWidth = validateInteger(
@@ -588,6 +578,11 @@ async function main(): Promise<void> {
     (hasArg("--install-finder-service") ||
       await promptBool("Install macOS Finder Quick Action for right-click uploads", true));
   const token = tokenMode === "reuse" ? existingToken! : randomBytes(32).toString("base64url");
+
+  console.log("\nEndpoint configuration:");
+  console.log(`  Public URL: ${publicBaseUrl}`);
+  console.log(`  Upload URL: ${uploadUrl}`);
+  console.log(`  Worker route: ${customDomain || "workers.dev (no custom route)"}`);
 
   if (advanced && !hasArg("--yes")) {
     console.log("\nReview:");

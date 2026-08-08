@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { starshotConfigDir } from "./platform-paths";
+import { validateEndpointConfiguration } from "./endpoint-config";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const command = process.env["STARSHOT_MANAGE_COMMAND"] ?? process.argv[2] ?? "config:check";
@@ -39,10 +40,13 @@ const missingConfigFields = [
 ].filter(([, pattern]) => !(pattern as RegExp).test(sourceConfig));
 const missingProfileFields = ["PUBLIC_BASE_URL", "STARSHOT_UPLOAD_URL", "AUTH_TOKEN"]
   .filter((key) => !new RegExp(`^${key}=.+$`, "m").test(sourceProfile));
+const endpointIssues = validateEndpointConfiguration(sourceConfig, sourceProfile);
 
-if (missingConfigFields.length > 0 || missingProfileFields.length > 0) {
+if (missingConfigFields.length > 0 || missingProfileFields.length > 0 || endpointIssues.length > 0) {
   for (const [label] of missingConfigFields) console.error(`Worker config is missing: ${label}`);
   for (const key of missingProfileFields) console.error(`Starshot profile is missing: ${key}`);
+  for (const issue of endpointIssues) console.error(`Invalid endpoint configuration: ${issue}`);
+  if (endpointIssues.length > 0) console.error("Run `starshot setup --repair` to correct the endpoint before deploying.");
   process.exit(1);
 }
 

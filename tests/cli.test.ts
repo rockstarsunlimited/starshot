@@ -39,7 +39,7 @@ describe("CLI discovery", () => {
   });
 
   test("prints the installed version", () => {
-    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.3");
+    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.4");
   });
 
   test("rejects Finder commands outside macOS", () => {
@@ -201,5 +201,35 @@ describe("configuration UX", () => {
     expect(result.stdout).not.toContain("Checking Cloudflare authentication");
     expect(result.stdout).not.toContain("deploy Worker");
     expect(result.stdout).toContain("[dry-run] verify");
+  });
+
+  test("configures a custom domain from one hostname input", () => {
+    const home = temporaryHome();
+    const result = run([
+      "setup", "--custom-domain", "starshots.sddn.me", "--skip-finder-service",
+    ], {
+      HOME: home,
+      CLOUDFLARE_ACCOUNT_ID: "test-account",
+      STARSHOT_SETUP_DRY_RUN: "1",
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("Public URL: https://starshots.sddn.me");
+    expect(result.stdout).toContain("Upload URL: https://starshots.sddn.me/upload");
+    expect(result.stdout).toContain("Worker route: starshots.sddn.me");
+  });
+
+  test("rejects contradictory custom-domain inputs before deployment", () => {
+    const home = temporaryHome();
+    const result = run([
+      "setup", "--custom-domain", "one.example.com", "--public-base-url", "https://two.example.com",
+      "--skip-finder-service",
+    ], {
+      HOME: home,
+      CLOUDFLARE_ACCOUNT_ID: "test-account",
+      STARSHOT_SETUP_DRY_RUN: "1",
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("does not match public URL");
+    expect(result.stdout).not.toContain("deploy Worker");
   });
 });

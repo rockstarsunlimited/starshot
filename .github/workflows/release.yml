@@ -56,8 +56,25 @@ jobs:
           name: windows-release
           path: build/windows-release/starshot-windows-x86_64.zip
 
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: scripts/build-homebrew-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: |
+            build/homebrew-release/starshot-macos.zip
+            build/homebrew-release/starshot.rb
+
   publish:
-    needs: [linux-x86_64, windows-x86_64]
+    needs: [linux-x86_64, windows-x86_64, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -68,4 +85,6 @@ jobs:
           files: |
             artifacts/linux-release/linux-release/starshot-linux-x86_64.tar.gz
             artifacts/windows-release/starshot-windows-x86_64.zip
+            artifacts/macos-release/starshot-macos.zip
+            artifacts/macos-release/starshot.rb
           generate_release_notes: true
