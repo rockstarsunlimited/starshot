@@ -1,0 +1,79 @@
+#!/usr/bin/env bun
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { clipboardCandidates } from "./clipboard";
+import { legacyStarshotDirs, starshotConfigDir } from "./platform-paths";
+
+const offline = process.argv.includes("--offline");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const directory = starshotConfigDir();
+const profile = process.env["STARSHOT_PROFILE"] ?? join(directory, "starshot.env");
+const workerConfig = process.env["STARSHOT_WRANGLER_CONFIG"] ?? join(directory, "wrangler.toml");
+let failures = 0;
+function report(ok: boolean, label: string, detail = ""): void {
+  console.log(`${ok ? "✓" : "✗"} ${label}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failures += 1;
+}
+function optional(ok: boolean, label: string, detail: string): void {
+  console.log(`${ok ? "✓" : "!"} ${label} — ${detail}`);
+}
+function available(command: string, args: string[] = ["--version"]): boolean {
+  const result = spawnSync(command, args, { stdio: "ignore" });
+  return !result.error && result.status === 0;
+}
+function resolvedProfileValue(key: string): string {
+  const direct = process.env[key];
+  if (direct) return direct;
+  if (!existsSync(profile)) return "";
+  const result = spawnSync("bunx", ["varlock", "printenv", "-p", resolve(root, ".env.schema"), "-p", profile, key], {
+    cwd: root,
+    env: process.env,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+console.log(`Starshot doctor\nHome: ${directory}\n`);
+const manifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as { version: string };
+report(Boolean(manifest.version), "Version", manifest.version);
+report(existsSync(profile), "Profile", profile);
+report(existsSync(workerConfig), "Worker configuration", workerConfig);
+const source = existsSync(profile) ? readFileSync(profile, "utf8") : "";
+for (const key of ["STARSHOT_UPLOAD_URL", "AUTH_TOKEN", "STARSHOT_PROJECT_ID"]) {
+  report(new RegExp(`^${key}=.+$`, "m").test(source), key, key === "AUTH_TOKEN" ? "credential present (redacted)" : "configured");
+}
+const old = legacyStarshotDirs().filter(existsSync);
+report(old.length === 0, "Legacy directories", old.length ? old.join(", ") : "none");
+const clipboard = clipboardCandidates().find(({ command, args }) => available(command, args.length ? args : ["--help"]));
+optional(Boolean(clipboard), "Clipboard", clipboard?.command ?? "optional: install wl-clipboard, xclip, or xsel");
+const processor = process.platform === "darwin" ? available("sips", ["--version"]) : available("magick") || available("convert");
+optional(processor, "Image previews", processor ? "processor available" : "optional processor missing; originals will be used");
+const failedQueue = join(directory, "queue/failed");
+const failedCount = existsSync(failedQueue) ? readdirSync(failedQueue).filter((name) => name.endsWith(".json")).length : 0;
+report(failedCount === 0, "Failed uploads", failedCount ? String(failedCount) : "none");
+if (process.platform === "darwin") {
+  const finderInstalled = existsSync(join(process.env["HOME"] ?? "", "Library/Services/Starshot Upload.workflow"));
+  optional(finderInstalled, "Finder Quick Action", finderInstalled ? "installed" : "optional: run `starshot install`");
+}
+
+const uploadUrl = offline ? "" : resolvedProfileValue("STARSHOT_UPLOAD_URL");
+if (!offline && uploadUrl) {
+  try {
+    const url = new URL(uploadUrl);
+    url.pathname = "/api/list";
+    url.searchParams.set("limit", "1");
+    const token = process.env["STARSHOT_AUTH_TOKEN"] ?? resolvedProfileValue("AUTH_TOKEN");
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+    report(response.ok, "Worker connection", `HTTP ${response.status}`);
+  } catch (error) {
+    report(false, "Worker connection", error instanceof Error ? error.message : String(error));
+  }
+} else {
+  console.log(`− Worker connection — ${offline ? "skipped (--offline)" : "upload URL unavailable"}`);
+}
+
+console.log(failures ? `\n${failures} issue${failures === 1 ? "" : "s"} found.` : "\nStarshot is ready.");
+process.exitCode = failures ? 1 : 0;

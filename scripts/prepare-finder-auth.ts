@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { starshotConfigDir } from "./platform-paths";
 
 if (process.platform !== "darwin") {
   console.error("Finder authentication is only available on macOS.");
@@ -11,7 +12,7 @@ if (process.platform !== "darwin") {
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const profilePath = process.env["STARSHOT_PROFILE"] ??
-  resolve(process.env["HOME"] ?? "", "Library/Application Support/Starshot/starshot.env");
+  resolve(starshotConfigDir(), "starshot.env");
 const localVarlock = resolve(root, "node_modules/.bin/varlock");
 const varlockCommand = existsSync(localVarlock) ? localVarlock : "varlock";
 

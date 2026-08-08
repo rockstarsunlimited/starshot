@@ -63,13 +63,11 @@ async function promptChoice<T extends string>(
   fallback: T,
   choices: readonly T[],
 ): Promise<T> {
-  const answer = (await prompt(question, fallback)).toLowerCase();
-  if (choices.includes(answer as T)) {
-    return answer as T;
+  while (true) {
+    const answer = (await prompt(question, fallback)).toLowerCase();
+    if (choices.includes(answer as T)) return answer as T;
+    console.error(`Choose one of: ${choices.join(", ")}.`);
   }
-
-  console.error(`Choose one of: ${choices.join(", ")}.`);
-  process.exit(1);
 }
 
 async function prompt(question: string, fallback: string): Promise<string> {
@@ -79,10 +77,27 @@ async function prompt(question: string, fallback: string): Promise<string> {
 }
 
 async function promptBool(question: string, fallback: boolean): Promise<boolean> {
-  const label = fallback ? "Y/n" : "y/N";
-  const answer = (await prompt(`${question} [${label}]`, "")).toLowerCase();
-  if (!answer) return fallback;
-  return ["y", "yes", "true", "1"].includes(answer);
+  while (true) {
+    const label = fallback ? "Y/n" : "y/N";
+    const answer = (await prompt(`${question} [${label}]`, "")).toLowerCase();
+    if (!answer) return fallback;
+    if (["y", "yes", "true", "1"].includes(answer)) return true;
+    if (["n", "no", "false", "0"].includes(answer)) return false;
+    console.error("Enter yes or no.");
+  }
+}
+
+async function promptUrl(question: string, fallback: string): Promise<string> {
+  while (true) {
+    const value = await prompt(question, fallback);
+    try {
+      const url = new URL(value);
+      if (["http:", "https:"].includes(url.protocol) && url.hostname && !url.hostname.includes("your-")) return value;
+    } catch {
+      // Retry with a focused message below.
+    }
+    console.error("Enter a complete http:// or https:// URL.");
+  }
 }
 
 function envQuote(value: string): string {
@@ -98,6 +113,15 @@ function validateInteger(name: string, value: string, min: number, max?: number)
   }
 
   return value;
+}
+
+async function promptInteger(question: string, fallback: string, min: number, max?: number): Promise<string> {
+  while (true) {
+    const value = await prompt(question, fallback);
+    const numberValue = Number(value);
+    if (Number.isInteger(numberValue) && numberValue >= min && (max === undefined || numberValue <= max)) return value;
+    console.error(max === undefined ? `Enter an integer of at least ${min}.` : `Enter an integer from ${min} to ${max}.`);
+  }
 }
 
 function validateProjectId(value: string): string {
@@ -121,6 +145,54 @@ function run(command: string, args: string[], options: RunOptions = {}): { statu
     stdio: options.input ? ["pipe", "inherit", "inherit"] : "inherit",
     input: options.input,
   });
+}
+
+function promptSecret(question: string): string {
+  if (!process.stdin.isTTY) {
+    console.error(`${question} is required. Set STARSHOT_AUTH_TOKEN and rerun setup.`);
+    process.exit(1);
+  }
+  const result = process.platform === "win32"
+    ? spawnSync("powershell.exe", ["-NoProfile", "-Command", `$value = Read-Host '${question.replaceAll("'", "''")}' -AsSecureString; $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($value); try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }`], { encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] })
+    : spawnSync("sh", ["-c", `trap 'stty echo' EXIT HUP INT TERM; printf '%s: ' "$1" >&2; stty -echo; IFS= read -r value; status=$?; stty echo; trap - EXIT; printf '\\n' >&2; [ $status -eq 0 ] && printf '%s' "$value"`, "sh", question], { encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] });
+  const value = result.stdout.trim();
+  if (result.status !== 0 || !value) {
+    console.error("No token was entered.");
+    process.exit(1);
+  }
+  return value;
+}
+
+function deployWorker(): void {
+  if (dryRun) {
+    console.log("[dry-run] deploy Worker");
+    return;
+  }
+  const result = spawnSync(process.execPath, [resolve(root, "scripts/manage-worker.ts")], {
+    cwd: root,
+    env: { ...process.env, STARSHOT_MANAGE_COMMAND: "deploy", STARSHOT_WRANGLER_CONFIG: localWranglerPath },
+    stdio: "inherit",
+  });
+  if (result.status !== 0) {
+    console.error("Worker deployment failed. Fix the error above, then run `starshot setup --repair`.");
+    process.exit(result.status ?? 1);
+  }
+}
+
+async function verifyWorker(uploadUrl: string, token: string): Promise<void> {
+  if (dryRun) {
+    console.log(`[dry-run] verify ${uploadUrl}`);
+    return;
+  }
+  const url = new URL("/api/list?limit=1", uploadUrl);
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Worker verification failed with HTTP ${response.status}. Run \`starshot doctor\` for details.`);
+  }
+  console.log("Verified Worker connection.");
 }
 
 function wranglerArgs(args: string[], wranglerProfile: string): string[] {
@@ -176,7 +248,9 @@ function checkWranglerAuth(wranglerProfile: string, cloudflareAccountId = ""): v
 
 function hostnameFromUrl(value: string): string {
   try {
-    return new URL(value).hostname;
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || !url.hostname || url.hostname.includes("your-")) throw new Error();
+    return url.hostname;
   } catch {
     console.error(`Invalid Public base URL: ${value}`);
     process.exit(1);
@@ -352,46 +426,17 @@ function createR2Bucket(bucketName: string, wranglerProfile: string): void {
   }
 }
 
-function printNextSteps(
-  secretMode: string,
-  tokenMode: string,
-  endpointMode: string,
-  customDomain: string,
-  publicBaseUrl: string,
-  installedFinderService: boolean,
-): void {
-  const accountPrefix = process.env["CLOUDFLARE_ACCOUNT_ID"]
-    ? `CLOUDFLARE_ACCOUNT_ID=${JSON.stringify(process.env["CLOUDFLARE_ACCOUNT_ID"])} `
-    : "";
+function printNextSteps(installedFinderService: boolean): void {
   console.log("");
-  console.log("Next steps:");
-  console.log("1. Check local config: bun run starshot config:check");
-  console.log("2. Deploy the Worker: bun run starshot deploy");
-  if (secretMode === "skip") {
-    if (tokenMode === "reuse") {
-      console.log("3. Existing Worker AUTH_TOKEN was left unchanged; other configured machines remain valid.");
-    } else {
-      console.log(
-        `3. Upload the locally stored AUTH_TOKEN after deploy: bunx varlock printenv -p .env.schema -p ${JSON.stringify(profilePath)} AUTH_TOKEN | ${accountPrefix}bunx wrangler secret put AUTH_TOKEN`,
-      );
-    }
-  } else {
-    console.log("3. AUTH_TOKEN was uploaded to Cloudflare during setup.");
-  }
-  if (endpointMode === "workers-dev") {
-    console.log(`4. Confirm the Worker URL is enabled in Cloudflare: ${publicBaseUrl}`);
-  } else if (customDomain) {
-    console.log(`4. Confirm the custom domain appears in Cloudflare: ${customDomain}`);
-  } else {
-    console.log(`4. Add a Worker custom domain or route for ${publicBaseUrl} in Cloudflare.`);
-  }
-  console.log("5. Test an upload: bun run starshot upload-file ./screenshot.png");
+  console.log("Starshot is ready.");
+  console.log("Upload an image: starshot upload ./screenshot.png");
+  console.log("Check the installation: starshot doctor");
   if (process.platform === "darwin") {
     console.log(installedFinderService
-      ? "6. Finder Quick Action installed: right-click an image and choose Starshot Upload."
-      : "6. Optional: install Finder Quick Action with scripts/install-macos-finder-service.sh");
+      ? "Finder Quick Action installed: right-click an image and choose Starshot Upload."
+      : "Optional Finder Quick Action: starshot install");
   }
-  console.log(`Local Worker config: ${localWranglerPath}`);
+  console.log(`Configuration: ${starshotConfigDir()}`);
 }
 
 async function main(): Promise<void> {
@@ -400,16 +445,26 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  printImageMagickStatus();
+  const advanced = hasArg("--advanced");
+  const connectMode = hasArg("--connect");
+  const repairMode = hasArg("--repair") || (!connectMode && existsSync(profilePath));
+  console.log(connectMode
+    ? "Connecting this computer to an existing Starshot installation."
+    : repairMode
+      ? "Repairing the existing Starshot installation."
+      : "Setting up a new Starshot installation.");
+  if (advanced) console.log("Advanced setup is enabled.");
 
-  const profileSupport = supportsWranglerProfiles();
+  if (advanced) printImageMagickStatus();
+
+  const profileSupport = connectMode ? false : supportsWranglerProfiles();
   const wranglerProfileArg = argValue("--wrangler-profile");
   const requestedWranglerProfile = wranglerProfileArg ?? "";
   if (requestedWranglerProfile && !profileSupport) {
     console.error("This Wrangler version does not support auth profiles. Upgrade Wrangler or use CLOUDFLARE_API_TOKEN.");
     process.exit(1);
   }
-  if (profileSupport && !hasArg("--wrangler-profile") && !process.argv.some((arg) => arg.startsWith("--wrangler-profile="))) {
+  if (advanced && profileSupport && !hasArg("--wrangler-profile") && !process.argv.some((arg) => arg.startsWith("--wrangler-profile="))) {
     console.log("");
     console.log("Available Wrangler authentication profiles:");
     run("bunx", ["wrangler", "auth", "list"]);
@@ -417,81 +472,79 @@ async function main(): Promise<void> {
   const wranglerProfile = wranglerProfileArg !== undefined
     ? wranglerProfileArg
     : profileSupport
-      ? await prompt("Wrangler auth profile (leave blank for active/default)", "")
+      ? advanced ? await prompt("Wrangler auth profile (leave blank for active/default)", "") : ""
       : "";
-  checkWranglerAuth(wranglerProfile);
+  if (!connectMode) checkWranglerAuth(wranglerProfile);
   const cloudflareAccountId = argValue("--cloudflare-account-id") ??
     process.env["CLOUDFLARE_ACCOUNT_ID"] ??
-    await prompt("Cloudflare account ID (leave blank if whoami showed only one account)", "");
+    (advanced ? await prompt("Cloudflare account ID (leave blank if whoami showed only one account)", "") : "");
   if (cloudflareAccountId) process.env["CLOUDFLARE_ACCOUNT_ID"] = cloudflareAccountId;
-  if (cloudflareAccountId) checkWranglerAuth(wranglerProfile, cloudflareAccountId);
+  if (cloudflareAccountId && !connectMode) checkWranglerAuth(wranglerProfile, cloudflareAccountId);
 
-  const bucketMode = hasArg("--skip-bucket")
+  const bucketMode = connectMode || hasArg("--skip-bucket")
     ? "skip"
-    : argValue("--bucket-mode") ??
-      (await promptChoice(
+    : argValue("--bucket-mode") ?? (advanced
+      ? await promptChoice(
         "R2 bucket mode: create, existing, or skip",
-        "existing",
+        repairMode || connectMode ? "existing" : "create",
         ["create", "existing", "skip"] as const,
-      ));
+      )
+      : repairMode || connectMode ? "existing" : "create");
   const existingBucketName = wranglerValue(/^bucket_name = "([^"]*)"$/m, "starshot-screenshots");
   const bucketName = argValue("--bucket") ??
-    (bucketMode === "skip" ? existingBucketName : await prompt("R2 bucket name", existingBucketName));
-  if (!argValue("--token-mode")) {
+    (bucketMode === "skip" || !advanced ? existingBucketName : await prompt("R2 bucket name", existingBucketName));
+  if (advanced && !argValue("--token-mode")) {
     console.log("");
     console.log("Uploader token choice:");
     console.log("- reuse: use the Worker's existing AUTH_TOKEN so other machines keep working");
     console.log("- generate: create a replacement AUTH_TOKEN; uploading it invalidates existing machines");
   }
-  const tokenMode = argValue("--token-mode") ??
-    await promptChoice(
+  const tokenMode = argValue("--token-mode") ?? (advanced
+    ? await promptChoice(
       "Uploader token mode: generate or reuse",
-      bucketMode === "existing" ? "reuse" : "generate",
+      repairMode || connectMode ? "reuse" : "generate",
       ["generate", "reuse"] as const,
-    );
+    )
+    : repairMode || connectMode ? "reuse" : "generate");
   const environmentToken = process.env["STARSHOT_AUTH_TOKEN"] ?? process.env["AUTH_TOKEN"];
   const storedToken = tokenMode === "reuse" ? resolveStoredToken() : undefined;
-  const existingToken = environmentToken ?? storedToken;
+  let existingToken = environmentToken ?? storedToken;
   if (storedToken && !environmentToken) {
     console.log(`Reusing AUTH_TOKEN from the existing local profile: ${profilePath}`);
   }
   if (tokenMode === "reuse" && !existingToken) {
-    console.error("");
-    console.error("Reuse selected, but no existing AUTH_TOKEN was found on this machine.");
-    console.error("Cloudflare cannot reveal a Worker secret. Copy the token securely from the original machine or secret manager.");
-    console.error("On this machine, enter it without showing it on screen, then rerun setup:");
-    console.error('  read -rsp "Existing Starshot token: " AUTH_TOKEN; export AUTH_TOKEN; echo');
-    console.error("  bun run starshot setup --token-mode reuse");
-    console.error("  unset AUTH_TOKEN");
-    process.exit(1);
+    console.log("Cloudflare cannot reveal the existing upload token. Copy it securely from the original computer or secret manager.");
+    existingToken = promptSecret("Existing Starshot upload token");
   }
   const secretMode = hasArg("--skip-wrangler-secret")
     ? "skip"
-    : argValue("--secret-mode") ??
-      (await promptChoice(
+    : argValue("--secret-mode") ?? (advanced
+      ? await promptChoice(
         "Worker secret setup: now or skip",
-        "skip",
+        "now",
         ["now", "skip"] as const,
-      ));
+      )
+      : connectMode ? "skip" : "now");
   const endpointMode = hasArg("--no-custom-domain")
     ? "workers-dev"
     : hasArg("--custom-domain") || argValue("--custom-domain")
       ? "custom-domain"
-      : argValue("--endpoint-mode") ??
-        (await promptChoice(
+      : argValue("--endpoint-mode") ?? (advanced
+        ? await promptChoice(
           "Public endpoint: custom-domain or workers-dev",
-          "custom-domain",
+          "workers-dev",
           ["custom-domain", "workers-dev"] as const,
-        ));
-  const existingPublicBaseUrl = wranglerValue(
+        )
+        : "workers-dev");
+  const existingPublicBaseUrl = existsSync(localWranglerPath) ? wranglerValue(
     /^PUBLIC_BASE_URL = "([^"]*)"$/m,
     endpointMode === "workers-dev"
       ? "https://your-worker.your-subdomain.workers.dev"
       : "https://your-domain.example",
-  );
+  ) : "";
   const publicBaseUrl =
     argValue("--public-base-url") ??
-    (await prompt(
+    (await promptUrl(
       endpointMode === "workers-dev" ? "workers.dev URL" : "Custom domain URL",
       existingPublicBaseUrl,
     ));
@@ -517,24 +570,36 @@ async function main(): Promise<void> {
     argValue("--upload-url") ?? `${publicBaseUrl.replace(/\/$/, "")}/upload`;
   const agentMaxWidth = validateInteger(
     "Agent preview max width",
-    argValue("--agent-max-width") ?? (await prompt("Agent preview max width", "1280")),
+    argValue("--agent-max-width") ?? (advanced ? await promptInteger("Agent preview max width", "1280", 1) : "1280"),
     1,
   );
   const agentQuality = validateInteger(
     "Agent preview JPEG quality",
-    argValue("--agent-quality") ?? (await prompt("Agent preview JPEG quality", "60")),
+    argValue("--agent-quality") ?? (advanced ? await promptInteger("Agent preview JPEG quality", "60", 1, 100) : "60"),
     1,
     100,
   );
   const defaultProjectId = validateProjectId(root.split(/[\\/]/).at(-1) ?? "project");
   const projectId = validateProjectId(
-    argValue("--project-id") ?? await prompt("Agent project ID", defaultProjectId),
+    argValue("--project-id") ?? (advanced ? await prompt("Agent project ID", defaultProjectId) : defaultProjectId),
   );
   const installFinderService = process.platform === "darwin" &&
     !hasArg("--skip-finder-service") &&
     (hasArg("--install-finder-service") ||
       await promptBool("Install macOS Finder Quick Action for right-click uploads", true));
   const token = tokenMode === "reuse" ? existingToken! : randomBytes(32).toString("base64url");
+
+  if (advanced && !hasArg("--yes")) {
+    console.log("\nReview:");
+    console.log(`  Bucket: ${bucketMode} (${bucketName})`);
+    console.log(`  Endpoint: ${publicBaseUrl}`);
+    console.log(`  Token: ${tokenMode}`);
+    console.log(`  Project: ${projectId}`);
+    if (!(await promptBool("Apply this configuration", true))) {
+      console.log("No changes were made.");
+      return;
+    }
+  }
 
   writeLocalWranglerConfig({ bucketName, publicBaseUrl, customDomain });
   writeProfile({
@@ -557,6 +622,9 @@ async function main(): Promise<void> {
     console.log("Skipping R2 bucket creation.");
   }
 
+  const shouldDeploy = !connectMode && !hasArg("--skip-deploy");
+  if (shouldDeploy) deployWorker();
+
   if (secretMode === "now") {
     putWranglerSecret(token, wranglerProfile);
   } else {
@@ -570,6 +638,8 @@ async function main(): Promise<void> {
     }
   }
 
+  if (shouldDeploy || connectMode) await verifyWorker(uploadUrl, token);
+
   if (installFinderService) {
     const installResult = run("sh", [resolve(root, "scripts/install-macos-finder-service.sh")]);
     if (installResult.status !== 0) {
@@ -580,7 +650,7 @@ async function main(): Promise<void> {
   console.log("Starshot setup complete.");
   console.log(`Profile: ${profilePath}`);
   printWorkerBuildStatus();
-  printNextSteps(secretMode, tokenMode, endpointMode, customDomain, publicBaseUrl, installFinderService);
+  printNextSteps(installFinderService);
 }
 
 try {

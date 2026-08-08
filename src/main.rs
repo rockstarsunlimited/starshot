@@ -77,9 +77,12 @@ Environment:
         let file_arg = positional_file(args).ok_or("missing file path")?;
         let path = Path::new(file_arg);
         let file = File::open(path)?;
-        let upload_url = env::var("STARSHOT_UPLOAD_URL")?;
-        let token = env::var("STARSHOT_AUTH_TOKEN").or_else(|_| env::var("AUTH_TOKEN"))?;
-        let scope = arg_value(args, "--scope", "agents");
+        let upload_url = env::var("STARSHOT_UPLOAD_URL")
+            .map_err(|_| "Starshot is not configured on this computer. Run: starshot setup")?;
+        let token = env::var("STARSHOT_AUTH_TOKEN")
+            .or_else(|_| env::var("AUTH_TOKEN"))
+            .map_err(|_| "Starshot is not configured on this computer. Run: starshot setup")?;
+        let scope = arg_value(args, "--scope", "humans");
         if scope != "humans" && scope != "agents" {
             return Err("--scope must be humans or agents".into());
         }
@@ -127,6 +130,28 @@ Environment:
         if let Err(error) = result {
             eprintln!("{error}");
             std::process::exit(1);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn human_uploads_are_the_default_scope() {
+            assert_eq!(arg_value(&[], "--scope", "humans"), "humans");
+        }
+
+        #[test]
+        fn explicit_scope_is_preserved() {
+            assert_eq!(
+                arg_value(&["--scope".into(), "agents".into()], "--scope", "humans"),
+                "agents"
+            );
+            assert_eq!(
+                arg_value(&["--scope=agents".into()], "--scope", "humans"),
+                "agents"
+            );
         }
     }
 }

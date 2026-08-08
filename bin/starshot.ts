@@ -2,10 +2,12 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { starshotConfigDir } from "../scripts/platform-paths";
+import { migrateLegacyStarshotHome, starshotConfigDir } from "../scripts/platform-paths";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const command = process.argv[2] ?? "help";
+const requestedCommand = process.argv[2] ?? "help";
+const aliases: Record<string, string> = { upload: "upload-file", history: "list" };
+const command = aliases[requestedCommand] ?? requestedCommand;
 const args = process.argv.slice(3);
 
 const scripts: Record<string, string> = {
@@ -22,6 +24,8 @@ const scripts: Record<string, string> = {
   copy: "scripts/list-urls.ts",
   sync: "scripts/sync-queue.ts",
   status: "scripts/sync-queue.ts",
+  config: "scripts/config-starshot.ts",
+  doctor: "scripts/doctor-starshot.ts",
 };
 
 const varlockCommands = [
@@ -40,6 +44,13 @@ function help(): void {
 
 Usage:
   starshot setup
+  starshot upload <image> [--scope humans|agents]
+  starshot history [--since 1h|1d] [--scope humans|agents]
+  starshot history --copy
+  starshot doctor [--offline]
+  starshot config [show|path|edit|migrate]
+
+Advanced commands:
   starshot config:check
   starshot deploy
   starshot install
@@ -51,22 +62,62 @@ Usage:
   starshot last [--scope humans|agents]
   starshot list [--since 1h|1d] [--scope humans|agents]
   starshot copy [--since 1h|1d] [--scope humans|agents]
-  starshot sync
-  starshot status
-
-For development commands, clone the repo and use bun run <script>.`);
+Run \`starshot <command> --help\` for command-specific help.`);
 }
+
+const commandHelp: Record<string, string> = {
+  setup: "Usage: starshot setup [--advanced] [--connect|--repair] [--yes]",
+  "upload-file": "Usage: starshot upload <image> [--scope humans|agents]",
+  list: "Usage: starshot history [--since 1h|1d] [--scope humans|agents] [--format table|json|url]",
+  copy: "Usage: starshot copy [--since 1h|1d] [--scope humans|agents]",
+  doctor: "Usage: starshot doctor [--offline]",
+  config: "Usage: starshot config [show|path|edit|migrate [--from <legacy-directory>]]",
+  deploy: "Usage: starshot deploy",
+  "config:check": "Usage: starshot config:check",
+  agent: "Usage: starshot agent [--format path|url|env|json] [--upload]",
+  "agent-file": "Usage: starshot agent-file <image> [--format path|url|env|json] [--upload]",
+};
 
 if (command === "help" || command === "--help" || command === "-h") {
   help();
   process.exit(0);
 }
 
+if (command === "version" || command === "--version" || command === "-v") {
+  const manifest = await Bun.file(resolve(root, "package.json")).json() as { version: string };
+  console.log(`starshot ${manifest.version}`);
+  process.exit(0);
+}
+
+if (args.includes("--help") || args.includes("-h")) {
+  console.log(commandHelp[command] ?? `No help is available for ${requestedCommand}.`);
+  process.exit(commandHelp[command] ? 0 : 1);
+}
+
+if (!(command === "config" && args[0] === "migrate") &&
+  !process.env["STARSHOT_PROFILE"] && !process.env["STARSHOT_STATE_DIR"] && !process.env["STARSHOT_WRANGLER_CONFIG"]) {
+  try {
+    const migration = migrateLegacyStarshotHome();
+    if (migration.migrated) console.error(`Moved Starshot data from ${migration.source} to ${migration.destination}.`);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    console.error("Resolve this with: starshot config migrate");
+    process.exit(1);
+  }
+}
+
+if (["install", "finder-auth", "finder-upload"].includes(command) && process.platform !== "darwin") {
+  console.error(`${requestedCommand} is only available on macOS.`);
+  process.exit(1);
+}
+
 const script = scripts[command];
 const commandArgs =
   command === "agent-file"
     ? ["--mode", "file", ...args]
-    : args;
+    : requestedCommand === "history" && args.includes("--copy")
+      ? args.filter((arg) => arg !== "--copy")
+      : args;
 
 const userProfilePath = process.env["STARSHOT_PROFILE"] ??
   join(starshotConfigDir(), "starshot.env");
@@ -128,7 +179,7 @@ const result = spawnSync(executable, executableArgs, {
     STARSHOT_EXECUTABLE:
       process.env["STARSHOT_EXECUTABLE"] ??
       resolve(process.argv[1] ?? resolve(root, "bin/starshot.ts")),
-    STARSHOT_LIST_COMMAND: command,
+    STARSHOT_LIST_COMMAND: requestedCommand === "history" && args.includes("--copy") ? "copy" : command,
     STARSHOT_MANAGE_COMMAND: command,
     STARSHOT_WRANGLER_CONFIG: userWranglerPath,
     STARSHOT_SYNC_COMMAND: command,

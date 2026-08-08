@@ -1,6 +1,6 @@
 {
   "name": "starshot",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "Cloudflare Worker and universal CLI tools for screenshot links.",
   "license": "MIT",
   "repository": {
@@ -33,6 +33,7 @@
     "agent": "bin/starshot.ts agent",
     "list": "bin/starshot.ts list",
     "sync": "bin/starshot.ts sync",
+    "test": "bun test",
     "typecheck": "tsc --noEmit",
     "release:homebrew": "scripts/build-homebrew-release.sh"
   },

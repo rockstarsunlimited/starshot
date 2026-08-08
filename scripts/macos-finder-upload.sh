@@ -6,7 +6,7 @@ cd "$REPO_DIR"
 
 export PATH="$HOME/.cargo/bin:$HOME/.bun/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 SESSION_ENV="${STARSHOT_FINDER_SESSION_ENV:-${TMPDIR:-/tmp}/starshot-finder.env}"
-USER_PROFILE="${STARSHOT_PROFILE:-$HOME/Library/Application Support/Starshot/starshot.env}"
+USER_PROFILE="${STARSHOT_PROFILE:-$HOME/.starshot/starshot.env}"
 LEGACY_PROFILE="$REPO_DIR/.varlock/profiles/starshot.env"
 if [ -f "$USER_PROFILE" ]; then
   PROFILE="$USER_PROFILE"

@@ -160,8 +160,7 @@ function removeBlobIfSafe(file: string): void {
 async function upload(item: QueueItem): Promise<UploadResult> {
   const token = process.env["STARSHOT_AUTH_TOKEN"] || process.env["AUTH_TOKEN"];
   const uploadUrl = process.env["STARSHOT_UPLOAD_URL"];
-  if (!uploadUrl) throw new Error("STARSHOT_UPLOAD_URL is required");
-  if (!token) throw new Error("AUTH_TOKEN or STARSHOT_AUTH_TOKEN is required");
+  if (!uploadUrl || !token) throw new Error("Starshot is not configured on this computer. Run: starshot setup");
 
   const response = await fetch(uploadUrl, {
     method: "POST",

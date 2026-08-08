@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { spawnSync } from "node:child_process";
+import { copyToClipboard } from "./clipboard";
 
 const args = process.argv.slice(2);
 const command = process.env["STARSHOT_LIST_COMMAND"] || "list";
@@ -78,8 +78,7 @@ async function main(): Promise<void> {
 
   const token = process.env["AUTH_TOKEN"] || process.env["STARSHOT_AUTH_TOKEN"];
   const uploadUrl = process.env["STARSHOT_UPLOAD_URL"];
-  if (!token) throw new Error("AUTH_TOKEN or STARSHOT_AUTH_TOKEN is required");
-  if (!uploadUrl) throw new Error("STARSHOT_UPLOAD_URL is required");
+  if (!token || !uploadUrl) throw new Error("Starshot is not configured on this computer. Run: starshot setup");
 
   const apiUrl = new URL("/api/list", uploadUrl);
   apiUrl.searchParams.set("scope", argValue("--scope", "humans"));
@@ -108,12 +107,18 @@ async function main(): Promise<void> {
   }
 
   const body = parseListResponse(await response.json());
+  if ((body.items ?? []).length === 0 && format !== "json") {
+    console.log("No uploads found.");
+    return;
+  }
   const output = formatItems(body.items ?? [], format);
 
   if (command === "copy") {
-    const copy = spawnSync("pbcopy", { input: output });
-    if (copy.status !== 0) {
-      console.error("Warning: pbcopy failed, printing to stdout instead.");
+    try {
+      copyToClipboard(output);
+      console.log(`Copied ${(body.items ?? []).length} URL${(body.items ?? []).length === 1 ? "" : "s"}.`);
+    } catch {
+      console.error("No supported clipboard command was found; printing URLs instead.");
       console.log(output);
     }
   } else {

@@ -19,13 +19,13 @@ Upgrade with `brew update && brew upgrade starshot`. Run `starshot install` afte
 Install [Bun](https://bun.sh), then:
 
 ```sh
-curl -fsSLo /tmp/install-starshot.sh https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.3.4/scripts/install-linux.sh
+curl -fsSLo /tmp/install-starshot.sh https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.4.0/scripts/install-linux.sh
 less /tmp/install-starshot.sh
-STARSHOT_VERSION=0.3.4 sh /tmp/install-starshot.sh
+STARSHOT_VERSION=0.4.0 sh /tmp/install-starshot.sh
 starshot setup
 ```
 
-The versioned URL pins the bootstrap script; `STARSHOT_VERSION` pins the archive it downloads. Inspect the script before running it and compare release asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.3.4). The default locations are `~/.local/lib/starshot` and `~/.local/bin`; override them with `STARSHOT_INSTALL_DIR` and `STARSHOT_BIN_DIR`.
+The versioned URL pins the bootstrap script; `STARSHOT_VERSION` pins the archive it downloads. Inspect the script before running it and compare release asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.4.0). The default locations are `~/.local/lib/starshot` and `~/.local/bin`; override them with `STARSHOT_INSTALL_DIR` and `STARSHOT_BIN_DIR`.
 
 ImageMagick is an optional runtime dependency for prebuilt Linux releases. Without it, Starshot remains fully usable but sends original, unprocessed images as agent previews. Install it separately to enable resized JPEG previews:
 
@@ -42,13 +42,13 @@ Install [Bun](https://bun.sh), then run in PowerShell:
 
 ```powershell
 $installer = "$env:TEMP\install-starshot.ps1"
-irm https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.3.4/scripts/install-windows.ps1 -OutFile $installer
+irm https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.4.0/scripts/install-windows.ps1 -OutFile $installer
 notepad $installer
-$env:STARSHOT_VERSION = "0.3.4"
+$env:STARSHOT_VERSION = "0.4.0"
 & $installer
 ```
 
-The versioned URL and `STARSHOT_VERSION` pin both downloads; inspect the script and compare asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.3.4) before running it. Open a new terminal and run `starshot setup`. The installer uses `%LOCALAPPDATA%\Programs\Starshot` and adds Starshot to the user PATH.
+The versioned URL and `STARSHOT_VERSION` pin both downloads; inspect the script and compare asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.4.0) before running it. Open a new terminal and run `starshot setup`. The installer uses `%LOCALAPPDATA%\Programs\Starshot` and adds Starshot to the user PATH.
 
 ### From source
 
@@ -65,35 +65,37 @@ Building `worker-build` may require OpenSSL development packages: `pkg-config li
 
 ## Configure
 
-`starshot setup` can create or reuse an R2 bucket, deploy the Worker, configure a `workers.dev` URL or custom domain, and generate or reuse an upload token. It also sets an agent project ID and can install the macOS Finder Quick Action.
+`starshot setup` creates the R2 bucket, deploys the Worker, stores its upload token,
+and verifies the connection. A fresh setup only asks for the public `workers.dev`
+URL and, on macOS, whether to install the Finder Quick Action.
 
-Configuration is per user and survives upgrades:
+Configuration is per user, survives upgrades, and is stored in `~/.starshot` on
+macOS, Linux, and Windows.
 
-- macOS: `~/Library/Application Support/Starshot`
-- Linux: `${XDG_CONFIG_HOME:-$HOME/.config}/starshot`
-- Windows: `%APPDATA%\Starshot`
+Existing platform-specific configuration directories are moved automatically. If
+multiple old directories contain conflicting files, Starshot leaves them untouched
+and explains how to select one with `starshot config migrate --from <directory>`.
 
-The profile is loaded automatically by all CLI commands. Check or deploy it with:
+The profile is loaded automatically by all CLI commands. Inspect it safely or check
+the whole installation with:
 
 ```sh
-starshot config:check
-starshot deploy
+starshot config show
+starshot doctor
 ```
 
-To connect another machine, transfer the existing upload token securely and choose token reuse. Generating and deploying a replacement token invalidates existing clients because the Worker has one `AUTH_TOKEN` secret. Cloudflare cannot reveal that secret after it is stored.
+To connect another computer, run the command below. Starshot securely prompts for
+the existing upload token; Cloudflare cannot reveal that secret after it is stored.
 
 ```sh
-printf 'Existing Starshot token: '
-read -r -s STARSHOT_AUTH_TOKEN
-printf '\n'
-export STARSHOT_AUTH_TOKEN
-starshot setup --token-mode reuse --secret-mode skip
-unset STARSHOT_AUTH_TOKEN
+starshot setup --connect
 ```
 
 For headless Cloudflare access, set `CLOUDFLARE_API_TOKEN`. Wrangler authentication profiles are supported with `--wrangler-profile <name>`; use `--cloudflare-account-id <id>` when a login can access multiple accounts.
 
-Common non-interactive flags include:
+Use `starshot setup --repair` to redeploy an existing installation. Infrastructure
+choices are available through `starshot setup --advanced`; common automation flags
+include:
 
 ```text
 --bucket-mode create|existing|skip    --bucket <name>
@@ -109,13 +111,15 @@ Common non-interactive flags include:
 
 | Command | Result |
 | --- | --- |
-| `starshot upload-file image.png --scope humans` | Upload the original image through the native cross-platform client |
+| `starshot upload image.png` | Upload an image for people and print its URL |
+| `starshot history` | List recent human uploads |
+| `starshot history --copy` | Copy recent upload URLs with the platform clipboard |
+| `starshot doctor` | Verify configuration, credentials, Worker connectivity, and optional integrations |
+| `starshot config show` | Show configuration with credentials redacted |
 | `starshot agent-file image.png --format path` | Create an agent preview and print its path |
 | `starshot agent-file image.png --format url` | Create and upload an agent preview, then print its URL |
 | `starshot agent` | Process the newest image in the configured screenshot directory |
-| `starshot last --scope humans` | Print the latest human upload URL |
-| `starshot list --since 1h --scope agents` | List recent uploads for the current agent project |
-| `starshot copy --since 1d --scope humans` | Copy matching URLs to the clipboard |
+| `starshot history --since 1h --scope agents` | List recent agent uploads for this project |
 
 Agent output formats are `path`, `url`, `env`, and `json`. `--upload` uploads when using a non-URL format.
 
