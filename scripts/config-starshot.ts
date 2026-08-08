@@ -1,10 +1,15 @@
 #!/usr/bin/env bun
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { legacyStarshotDirs, migrateLegacyStarshotHome, starshotConfigDir } from "./platform-paths";
+import {
+  legacyStarshotDirs,
+  migrateLegacyStarshotHome,
+  replaceStarshotHome,
+  starshotConfigDir,
+} from "./platform-paths";
 
 const command = process.argv[2] ?? "show";
 const directory = starshotConfigDir();
@@ -24,28 +29,47 @@ function selectedSourceArgument(): string | undefined {
   if (fromIndex < 0) return undefined;
   const parts = process.argv.slice(fromIndex + 1).filter((part) => !part.startsWith("--"));
   if (parts.length === 0) throw new Error("--from requires a legacy directory.");
-  const raw = parts.join(" ").replace(/^~(?=$|[\\/])/, homedir());
-  return resolve(raw);
+  return resolve(parts.join(" ").replace(/^~(?=$|[\\/])/, homedir()));
 }
 
 function populatedLegacyDirectories(): string[] {
   return legacyStarshotDirs().filter((path) => existsSync(path) && readdirSync(path).length > 0);
 }
 
-async function chooseMigrationSource(error: unknown): Promise<string> {
-  const choices = populatedLegacyDirectories();
-  if (choices.length < 2) throw error;
+interface ChoiceSummary {
+  path: string;
+  hasToken: boolean;
+  hasProject: boolean;
+  modified: Date;
+  score: number;
+}
 
-  console.error(error instanceof Error ? error.message : String(error));
+function summarize(path: string): ChoiceSummary {
+  const profilePath = join(path, "starshot.env");
+  const source = existsSync(profilePath) ? readFileSync(profilePath, "utf8") : "";
+  const hasToken = /^AUTH_TOKEN=.+$/m.test(source);
+  const hasProject = /^STARSHOT_PROJECT_ID=.+$/m.test(source);
+  const modified = existsSync(profilePath) ? statSync(profilePath).mtime : statSync(path).mtime;
+  return { path, hasToken, hasProject, modified, score: (hasToken ? 4 : 0) + (hasProject ? 2 : 0) + modified.getTime() / 1e15 };
+}
+
+async function chooseMigrationSource(paths: string[], reason?: unknown): Promise<string> {
+  if (reason) console.error(reason instanceof Error ? reason.message : String(reason));
+  const summaries = paths.map(summarize);
+  const recommended = summaries.reduce((best, item) => item.score > best.score ? item : best);
   console.log("\nChoose the Starshot data to keep:");
-  choices.forEach((path, index) => console.log(`  ${index + 1}. ${path}`));
+  summaries.forEach((item, index) => {
+    const fields = [item.hasToken ? "token" : "no token", item.hasProject ? "project" : "no project"];
+    console.log(`  ${index + 1}. ${item.path}${item === recommended ? " (recommended)" : ""}`);
+    console.log(`     ${fields.join(", ")}; modified ${item.modified.toISOString()}`);
+  });
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     while (true) {
-      const answer = (await rl.question(`Selection [1-${choices.length}]: `)).trim();
-      const index = Number(answer) - 1;
-      if (Number.isInteger(index) && index >= 0 && index < choices.length) return choices[index]!;
-      console.error(`Enter a number from 1 to ${choices.length}.`);
+      const answer = (await rl.question(`Selection [1-${paths.length}, default ${summaries.indexOf(recommended) + 1}]: `)).trim();
+      const index = answer ? Number(answer) - 1 : summaries.indexOf(recommended);
+      if (Number.isInteger(index) && index >= 0 && index < paths.length) return paths[index]!;
+      console.error(`Enter a number from 1 to ${paths.length}.`);
     }
   } finally {
     rl.close();
@@ -54,12 +78,27 @@ async function chooseMigrationSource(error: unknown): Promise<string> {
 
 async function migrate(): Promise<void> {
   const selected = selectedSourceArgument();
+  const legacy = populatedLegacyDirectories();
+  const hasCurrent = existsSync(directory) && readdirSync(directory).length > 0;
+
+  if (hasCurrent && legacy.length > 0) {
+    const chosen = selected ?? await chooseMigrationSource([directory, ...legacy]);
+    if (chosen === directory) {
+      console.log(`Keeping ${directory}. Legacy data was left untouched.`);
+      return;
+    }
+    const result = replaceStarshotHome(chosen);
+    console.log(`Moved ${result.source} to ${result.destination}.`);
+    console.log(`Previous data was backed up to ${result.backup}.`);
+    return;
+  }
+
   try {
     const result = migrateLegacyStarshotHome({}, selected);
     console.log(result.migrated ? `Moved ${result.source} to ${result.destination}.` : `Starshot home: ${result.destination}`);
   } catch (error) {
     if (selected) throw error;
-    const chosen = await chooseMigrationSource(error);
+    const chosen = await chooseMigrationSource(legacy, error);
     const result = migrateLegacyStarshotHome({}, chosen);
     console.log(`Moved ${result.source} to ${result.destination}.`);
   }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -39,7 +39,7 @@ describe("CLI discovery", () => {
   });
 
   test("prints the installed version", () => {
-    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.1");
+    expect(run(["--version"]).stdout.trim()).toBe("starshot 0.4.2");
   });
 
   test("rejects Finder commands outside macOS", () => {
@@ -100,6 +100,24 @@ describe("configuration UX", () => {
     expect(readFileSync(join(home, ".starshot/starshot.env"), "utf8")).toBe("macos");
   });
 
+  test("can replace an incomplete current home and preserves a backup", () => {
+    const home = temporaryHome();
+    mkdirSync(join(home, ".starshot"));
+    mkdirSync(join(home, ".config/starshot"), { recursive: true });
+    writeFileSync(join(home, ".starshot/starshot.env"), 'STARSHOT_UPLOAD_URL="https://example.test/upload"\n');
+    writeFileSync(join(home, ".config/starshot/starshot.env"), [
+      'STARSHOT_UPLOAD_URL="https://example.test/upload"',
+      'STARSHOT_PROJECT_ID="dev"',
+      'AUTH_TOKEN="valid"',
+    ].join("\n"));
+    const result = run(["config", "migrate"], { HOME: home }, "2\n");
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("recommended");
+    expect(result.stdout).toContain("Previous data was backed up");
+    expect(readFileSync(join(home, ".starshot/starshot.env"), "utf8")).toContain('AUTH_TOKEN="valid"');
+    expect(readdirSync(home).some((name) => name.startsWith(".starshot.backup-"))).toBeTrue();
+  });
+
   test("shows configuration with credentials redacted", () => {
     const home = temporaryHome();
     mkdirSync(join(home, ".starshot"));
@@ -129,6 +147,26 @@ describe("configuration UX", () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout.toString()).toContain("Starshot is ready.");
     expect(result.stdout.toString()).toContain("Worker connection — skipped");
+  });
+
+  test("doctor skips the network check when the token is missing", () => {
+    const home = temporaryHome();
+    const directory = join(home, ".starshot");
+    mkdirSync(directory);
+    writeFileSync(join(directory, "starshot.env"), [
+      'STARSHOT_UPLOAD_URL="http://127.0.0.1:1/upload"',
+      'STARSHOT_PROJECT_ID="test"',
+    ].join("\n"));
+    writeFileSync(join(directory, "wrangler.toml"), 'name = "starshot"\n');
+    const result = Bun.spawnSync([process.execPath, resolve(root, "scripts/doctor-starshot.ts")], {
+      cwd: root,
+      env: { ...process.env, HOME: home },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout.toString()).toContain("skipped because AUTH_TOKEN is missing");
+    expect(result.stdout.toString()).not.toContain("HTTP 401");
   });
 
   test("runs fresh setup with opinionated defaults and no infrastructure prompts", () => {

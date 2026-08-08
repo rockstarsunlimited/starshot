@@ -19,13 +19,13 @@ Upgrade with `brew update && brew upgrade starshot`. Run `starshot install` afte
 Install [Bun](https://bun.sh), then:
 
 ```sh
-curl -fsSLo /tmp/install-starshot.sh https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.4.1/scripts/install-linux.sh
+curl -fsSLo /tmp/install-starshot.sh https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.4.2/scripts/install-linux.sh
 less /tmp/install-starshot.sh
-STARSHOT_VERSION=0.4.1 sh /tmp/install-starshot.sh
+STARSHOT_VERSION=0.4.2 sh /tmp/install-starshot.sh
 starshot setup
 ```
 
-The versioned URL pins the bootstrap script; `STARSHOT_VERSION` pins the archive it downloads. Inspect the script before running it and compare release asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.4.1). The default locations are `~/.local/lib/starshot` and `~/.local/bin`; override them with `STARSHOT_INSTALL_DIR` and `STARSHOT_BIN_DIR`.
+The versioned URL pins the bootstrap script; `STARSHOT_VERSION` pins the archive it downloads. Inspect the script before running it and compare release asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.4.2). The default locations are `~/.local/lib/starshot` and `~/.local/bin`; override them with `STARSHOT_INSTALL_DIR` and `STARSHOT_BIN_DIR`.
 
 ImageMagick is an optional runtime dependency for prebuilt Linux releases. Without it, Starshot remains fully usable but sends original, unprocessed images as agent previews. Install it separately to enable resized JPEG previews:
 
@@ -42,13 +42,13 @@ Install [Bun](https://bun.sh), then run in PowerShell:
 
 ```powershell
 $installer = "$env:TEMP\install-starshot.ps1"
-irm https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.4.1/scripts/install-windows.ps1 -OutFile $installer
+irm https://raw.githubusercontent.com/rockstarsunlimited/starshot/v0.4.2/scripts/install-windows.ps1 -OutFile $installer
 notepad $installer
-$env:STARSHOT_VERSION = "0.4.1"
+$env:STARSHOT_VERSION = "0.4.2"
 & $installer
 ```
 
-The versioned URL and `STARSHOT_VERSION` pin both downloads; inspect the script and compare asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.4.1) before running it. Open a new terminal and run `starshot setup`. The installer uses `%LOCALAPPDATA%\Programs\Starshot` and adds Starshot to the user PATH.
+The versioned URL and `STARSHOT_VERSION` pin both downloads; inspect the script and compare asset digests on the [GitHub release](https://github.com/rockstarsunlimited/starshot/releases/tag/v0.4.2) before running it. Open a new terminal and run `starshot setup`. The installer uses `%LOCALAPPDATA%\Programs\Starshot` and adds Starshot to the user PATH.
 
 ### From source
 

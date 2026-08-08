@@ -33,7 +33,11 @@ function resolvedProfileValue(key: string): string {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
-  return result.status === 0 ? result.stdout.trim() : "";
+  if (result.status === 0) return result.stdout.trim();
+  const source = readFileSync(profile, "utf8");
+  const raw = source.match(new RegExp(`^${key}="((?:\\\\.|[^"])*)"$`, "m"))?.[1] ?? "";
+  if (/^(op|keychain)\(/.test(raw)) return "";
+  return raw.replaceAll('\\"', '"').replaceAll("\\\\", "\\");
 }
 
 console.log(`Starshot doctor\nHome: ${directory}\n`);
@@ -43,10 +47,15 @@ report(existsSync(profile), "Profile", profile);
 report(existsSync(workerConfig), "Worker configuration", workerConfig);
 const source = existsSync(profile) ? readFileSync(profile, "utf8") : "";
 for (const key of ["STARSHOT_UPLOAD_URL", "AUTH_TOKEN", "STARSHOT_PROJECT_ID"]) {
-  report(new RegExp(`^${key}=.+$`, "m").test(source), key, key === "AUTH_TOKEN" ? "credential present (redacted)" : "configured");
+  const present = new RegExp(`^${key}=.+$`, "m").test(source);
+  const detail = present
+    ? key === "AUTH_TOKEN" ? "credential present (redacted)" : "configured"
+    : key === "AUTH_TOKEN" ? "missing; run `starshot config migrate` or `starshot setup --repair`" : "missing";
+  if (key === "STARSHOT_PROJECT_ID") optional(present, key, present ? detail : "optional for human uploads; run `starshot setup --repair`");
+  else report(present, key, detail);
 }
 const old = legacyStarshotDirs().filter(existsSync);
-report(old.length === 0, "Legacy directories", old.length ? old.join(", ") : "none");
+optional(old.length === 0, "Legacy directories", old.length ? `left untouched: ${old.join(", ")}` : "none");
 const clipboard = clipboardCandidates().find(({ command, args }) => available(command, args.length ? args : ["--help"]));
 optional(Boolean(clipboard), "Clipboard", clipboard?.command ?? "optional: install wl-clipboard, xclip, or xsel");
 const processor = process.platform === "darwin" ? available("sips", ["--version"]) : available("magick") || available("convert");
@@ -66,8 +75,12 @@ if (!offline && uploadUrl) {
     url.pathname = "/api/list";
     url.searchParams.set("limit", "1");
     const token = process.env["STARSHOT_AUTH_TOKEN"] ?? resolvedProfileValue("AUTH_TOKEN");
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
-    report(response.ok, "Worker connection", `HTTP ${response.status}`);
+    if (!token) {
+      console.log("− Worker connection — skipped because AUTH_TOKEN is missing");
+    } else {
+      const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+      report(response.ok, "Worker connection", `HTTP ${response.status}`);
+    }
   } catch (error) {
     report(false, "Worker connection", error instanceof Error ? error.message : String(error));
   }

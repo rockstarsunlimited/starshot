@@ -14,6 +14,12 @@ export interface MigrationResult {
   migrated: boolean;
 }
 
+export interface ReplacementResult {
+  destination: string;
+  source: string;
+  backup: string;
+}
+
 function context(options: PathContext = {}): Required<PathContext> {
   return {
     platform: options.platform ?? process.platform,
@@ -133,4 +139,30 @@ export function migrateLegacyStarshotHome(options: PathContext = {}, selectedSou
   }
   chmodSync(destination, 0o700);
   return { destination, source: sources.join(", "), migrated: true };
+}
+
+export function replaceStarshotHome(source: string, options: PathContext = {}): ReplacementResult {
+  const destination = starshotHome(options);
+  if (!legacyStarshotDirs(options).includes(source) || !directoryHasEntries(source)) {
+    throw new Error(`Refusing to replace Starshot home from an unknown directory: ${source}`);
+  }
+  if (!directoryHasEntries(destination)) throw new Error(`Current Starshot home is empty: ${destination}`);
+
+  const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
+  const backup = `${destination}.backup-${stamp}`;
+  renameSync(destination, backup);
+  try {
+    try {
+      renameSync(source, destination);
+    } catch {
+      cpSync(source, destination, { recursive: true, errorOnExist: true });
+      rmSync(source, { recursive: true });
+    }
+    chmodSync(destination, 0o700);
+    return { destination, source, backup };
+  } catch (error) {
+    rmSync(destination, { recursive: true, force: true });
+    renameSync(backup, destination);
+    throw error;
+  }
 }
