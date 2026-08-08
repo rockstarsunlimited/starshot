@@ -7,12 +7,22 @@ Starshot turns screenshot files into shareable URLs for people, local agents, an
 ### macOS (Homebrew)
 
 ```sh
-brew tap rockstarsunlimited/starshot
-brew install starshot
+brew install rockstarsunlimited/starshot/starshot
 starshot setup
 ```
 
-Upgrade with `brew update && brew upgrade starshot`. Run `starshot install` afterward to refresh the optional Finder Quick Action.
+Using the fully qualified formula trusts Starshot without trusting every formula or
+command the third-party tap may contain in the future. If you administer or
+intentionally trust the entire tap, you can instead run:
+
+```sh
+brew tap rockstarsunlimited/starshot
+brew trust --tap rockstarsunlimited/starshot
+brew install starshot
+```
+
+Upgrade with `brew update && brew upgrade rockstarsunlimited/starshot/starshot`.
+Run `starshot install` afterward to refresh the optional Finder Quick Action.
 
 ### Linux x86_64
 
