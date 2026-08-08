@@ -72,9 +72,47 @@ URL and, on macOS, whether to install the Finder Quick Action.
 Configuration is per user, survives upgrades, and is stored in `~/.starshot` on
 macOS, Linux, and Windows.
 
-Existing platform-specific configuration directories are moved automatically. If
-multiple old directories contain conflicting files, Starshot leaves them untouched
-and explains how to select one with `starshot config migrate --from <directory>`.
+### Upgrade and migrate existing configuration
+
+Starshot v0.4.0 and later replaced the old platform-specific locations with
+`~/.starshot`. Existing data may be found in locations including:
+
+- macOS: `~/Library/Application Support/Starshot`
+- Linux: `~/.config/starshot` and `~/.local/state/starshot`
+- Windows: `%APPDATA%\Starshot` and `%LOCALAPPDATA%\Starshot`
+
+The installer and normal CLI commands automatically move a single unambiguous
+legacy configuration. Nothing is deleted when multiple candidates contain
+conflicting files. Resolve that case interactively:
+
+```sh
+starshot config migrate
+```
+
+The picker shows whether each candidate contains an upload token and project ID,
+marks the most complete candidate as recommended, and uses it when you press
+Enter. If `~/.starshot` already exists and you select a legacy candidate, the
+current directory is preserved as `~/.starshot.backup-<timestamp>` before it is
+replaced.
+
+For scripts, or to choose a known legacy directory directly, quote paths that
+contain spaces:
+
+```sh
+starshot config migrate --from "$HOME/Library/Application Support/Starshot"
+starshot config migrate --from "$HOME/.config/starshot"
+```
+
+After migration, verify the selected credentials and Worker connection:
+
+```sh
+starshot config path
+starshot config show
+starshot doctor
+```
+
+`starshot config show` redacts credentials. Starshot leaves unselected legacy
+directories in place; remove them only after checking that uploads work.
 
 The profile is loaded automatically by all CLI commands. Inspect it safely or check
 the whole installation with:
